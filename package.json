@@ -1,0 +1,64 @@
+{
+  "name": "neohris",
+  "version": "1.0.0",
+  "description": "Human Resources Information System built with Bun, Elysia, Svelte, and Cloudflare",
+  "type": "module",
+  "scripts": {
+    "dev": "bun run --hot src/server/index.ts",
+    "build": "bun run build:client && bun run build:server",
+    "build:client": "cd src/client && bun run build",
+    "build:server": "bun build src/server/index.ts --outdir dist --target bun",
+    "start": "bun run dist/index.js",
+    "test": "bun test",
+    "test:unit": "bun test tests/unit",
+    "test:integration": "bun test tests/integration",
+    "test:e2e": "bun test tests/e2e",
+    "lint": "bun run lint:server && bun run lint:client",
+    "lint:server": "eslint src/server --ext .ts,.tsx",
+    "lint:client": "cd src/client && bun run lint",
+    "format": "prettier --write .",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "wrangler d1 migrations apply neohris-db",
+    "db:studio": "drizzle-kit studio",
+    "db:seed": "bun run scripts/seed.ts",
+    "deploy": "bun run build && wrangler deploy",
+    "clean": "rm -rf dist node_modules"
+  },
+  "keywords": [
+    "hris",
+    "hr",
+    "human-resources",
+    "cloudflare",
+    "elysia",
+    "svelte",
+    "bun"
+  ],
+  "author": "NeoHRIS Team",
+  "license": "MIT",
+  "dependencies": {
+    "@elysiajs/cors": "^1.4.2",
+    "@elysiajs/jwt": "^1.4.2",
+    "@sinclair/typebox": "0.34.3",
+    "bcryptjs": "^3.0.3",
+    "drizzle-orm": "^0.45.2",
+    "elysia": "^1.4.30",
+    "zod": "^4.5.4"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20240821.0",
+    "@types/bcryptjs": "^2.4.6",
+    "@types/bun": "^1.1.3",
+    "@types/node": "^20.12.12",
+    "drizzle-kit": "^0.22.8",
+    "eslint": "^9.2.0",
+    "prettier": "^3.2.5",
+    "typescript": "^5.4.5",
+    "wrangler": "^3.48.0"
+  },
+  "engines": {
+    "bun": "^1.1.21"
+  },
+  "workspaces": [
+    "src/client"
+  ]
+}

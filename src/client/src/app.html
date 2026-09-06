@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" href="%sveltekit.assets%/favicon.ico" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#3b82f6" />
+    <meta name="description" content="NeoHRIS - Human Resources Information System" />
+    <title>NeoHRIS - HR Management System</title>
+    
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    
+    <!-- PWA -->
+    <link rel="manifest" href="%sveltekit.assets%/manifest.json">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    
+    <!-- SEO -->
+    <meta property="og:title" content="NeoHRIS - HR Management System">
+    <meta property="og:description" content="Modern Human Resources Information System built for efficiency">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://neohris.your-domain.workers.dev">
+    <meta property="og:image" content="%sveltekit.assets%/og-image.png">
+    
+    <!-- Security -->
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:;">
+    
+    %sveltekit.head%
+  </head>
+  <body class="bg-gray-50" data-sveltekit-preload-data="hover">
+    <div class="min-h-screen flex flex-col">
+      <noscript>
+        <div class="bg-red-50 border-l-4 border-red-400 p-4 mb-4">
+          <div class="flex">
+            <div class="flex-shrink-0">
+              <svg class="h-5 w-5 text-red-400" viewBox="0 0 20 20" fill="currentColor">
+                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd" />
+              </svg>
+            </div>
+            <div class="ml-3">
+              <p class="text-sm text-red-700">
+                JavaScript is required to run NeoHRIS. Please enable JavaScript in your browser settings.
+              </p>
+            </div>
+          </div>
+        </div>
+      </noscript>
+      
+      <div class="flex-grow">
+        %sveltekit.body%
+      </div>
+      
+      <footer class="bg-white border-t border-gray-200 py-6 mt-8">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div class="flex flex-col md:flex-row justify-between items-center">
+            <div class="mb-4 md:mb-0">
+              <h3 class="text-lg font-semibold text-gray-900">NeoHRIS</h3>
+              <p class="text-sm text-gray-600 mt-1">Human Resources Information System</p>
+            </div>
+            <div class="text-sm text-gray-600">
+              <p>&copy; 2024 NeoHRIS. All rights reserved.</p>
+              <p class="mt-1">v1.0.0 • Built with ❤️ using Bun, Svelte, and Cloudflare</p>
+            </div>
+          </div>
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>
