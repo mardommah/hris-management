@@ -1,79 +1,85 @@
-import { Elysia } from 'elysia';
-import { cors } from '@elysiajs/cors';
-import { jwt } from '@elysiajs/jwt';
-import { authModule } from './modules/auth/auth.controller-simple';
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import { jwt } from 'hono/jwt';
+import { getCookie } from 'hono/cookie';
+import { authRoutes } from './modules/auth/auth.controller';
+import { dashboardRoutes } from './modules/dashboard/dashboard.controller';
+import { branchRoutes } from './modules/branches/branches.controller';
+import { employeeRoutes } from './modules/employees/employees.controller';
+import { leaveRoutes } from './modules/leave/leave.controller';
 import { errorHandler } from './middleware/error-handler';
 import { rateLimit } from './middleware/rate-limit';
 
-// Create Elysia app
-const app = new Elysia()
-  // Global middleware
-  .use(cors({
-    origin: process.env.CORS_ORIGIN?.split(',') || ['http://localhost:5173'],
-    credentials: true,
-  }))
-  .use(
-    jwt({
-      name: 'jwt',
-      secret: process.env.JWT_SECRET || 'your-secret-key-change-in-production',
-      exp: '7d',
-    })
-  )
-  .use(rateLimit())
-  .use(errorHandler)
-  
-  // Health check
-  .get('/', () => ({ 
-    status: 'ok', 
-    message: 'NeoHRIS API is running',
-    version: '1.0.0',
-    timestamp: new Date().toISOString()
-  }))
-  
-  // API modules
-  .use(authModule)
-  
-  // Serve static files from client build
-  .get('*', ({ path }) => {
-    // In production, serve Svelte app
-    if (process.env.NODE_ENV === 'production') {
-      // Cloudflare Workers will serve static files
-      return new Response('Not Found', { status: 404 });
-    }
-    // In development, redirect to Svelte dev server
-    return Response.redirect(`http://localhost:5173${path}`);
-  });
-
-// Export for Cloudflare Workers
-export default {
-  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    // Bind database to context
-    const appWithDb = app.decorate('db', (req: Request) => {
-      // Get database from Cloudflare D1 binding
-      return env.DB;
-    });
-    
-    return appWithDb.handle(request);
-  },
-};
-
-// Cloudflare Workers types
-interface Env {
+type Bindings = {
   DB: D1Database;
   STORAGE: R2Bucket;
-}
+  JWT_SECRET: string;
+};
 
-// Start dev server
-if (process.env.NODE_ENV !== 'production') {
-  const port = process.env.PORT ? parseInt(process.env.PORT) : 3000;
-  
-  app.listen(port, () => {
-    console.log(`
-🚀 NeoHRIS API Server
-   Environment: ${process.env.NODE_ENV || 'development'}
-   URL: http://localhost:${port}
-   Docs: http://localhost:${port}/docs
-   Time: ${new Date().toLocaleString()}
-    `);
+const app = new Hono<{ Bindings: Bindings }>();
+
+app.use('*', cors({
+  origin: ['http://localhost:5173'],
+  credentials: true,
+}));
+
+app.use('*', errorHandler);
+app.use('/auth/*', rateLimit);
+
+app.get('/', (c) => {
+  return c.json({
+    status: 'ok',
+    message: 'NeoHRIS API is running',
+    version: '1.0.0',
+    timestamp: new Date().toISOString(),
   });
-}
+});
+
+app.route('/auth', authRoutes);
+
+// Protected routes with JWT middleware
+const protectedRoutes = new Hono<{ Bindings: Bindings }>();
+
+// Custom JWT middleware that reads from cookie
+protectedRoutes.use('*', async (c, next) => {
+  const token = getCookie(c, 'auth_token');
+  
+  if (!token) {
+    return c.json({
+      success: false,
+      error: 'Unauthorized - No token provided',
+      statusCode: 401,
+    }, 401);
+  }
+
+  try {
+    const { verify } = await import('hono/jwt');
+    const payload = await verify(token, c.env.JWT_SECRET, 'HS256');
+    c.set('jwtPayload', payload as any);
+    await next();
+  } catch (error) {
+    console.error('JWT verification error:', error);
+    return c.json({
+      success: false,
+      error: 'Unauthorized - Invalid token',
+      statusCode: 401,
+    }, 401);
+  }
+});
+
+protectedRoutes.route('/dashboard', dashboardRoutes);
+protectedRoutes.route('/branches', branchRoutes);
+protectedRoutes.route('/employees', employeeRoutes);
+protectedRoutes.route('/leaves', leaveRoutes);
+
+app.route('/', protectedRoutes);
+
+app.notFound((c) => {
+  return c.json({ success: false, error: 'Not Found' }, 404);
+});
+
+export default {
+  async fetch(request: Request, env: Bindings, ctx: ExecutionContext): Promise<Response> {
+    return app.fetch(request, env, ctx);
+  },
+};

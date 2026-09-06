@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, uniqueIndex, index } from 'drizzle-orm/sqlite-core';
 import { relations } from 'drizzle-orm';
 import { users } from './users.schema';
 import { employees } from './employees.schema';
@@ -17,7 +17,7 @@ export const branches = sqliteTable('branches', {
   createdBy: text('created_by').references(() => users.id).notNull(),
 }, (table) => ({
   codeIdx: uniqueIndex('branches_code_idx').on(table.code),
-  isActiveIdx: uniqueIndex('branches_is_active_idx').on(table.isActive),
+  isActiveIdx: index('branches_is_active_idx').on(table.isActive),
 }));
 
 // Branch relations

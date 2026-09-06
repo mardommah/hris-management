@@ -1,0 +1,323 @@
+import { Hono } from 'hono';
+import { eq, and, sql, count, like, desc } from 'drizzle-orm';
+import { createDatabase, type Database } from '../../db';
+import { branches } from '../../db/schema/branches.schema';
+import { employees } from '../../db/schema/employees.schema';
+import { HTTP_STATUS } from '../../../shared/constants';
+
+type Bindings = {
+  DB: D1Database;
+  STORAGE: R2Bucket;
+  JWT_SECRET: string;
+};
+
+type Variables = {
+  jwtPayload: {
+    sub: string;
+    email: string;
+    role: string;
+    branchId: string | null;
+  };
+};
+
+const branchRoutes = new Hono<{ Bindings: Bindings; Variables: Variables }>();
+
+branchRoutes.use('*', async (c, next) => {
+  const db = createDatabase(c.env.DB);
+  c.set('db', db as any);
+  await next();
+});
+
+// GET /branches - List branches (paginated)
+branchRoutes.get('/', async (c) => {
+  try {
+    const db: Database = (c as any).get('db') || createDatabase(c.env.DB);
+    const page = parseInt(c.req.query('page') || '1');
+    const limit = parseInt(c.req.query('limit') || '20');
+    const search = c.req.query('search') || '';
+    const isActive = c.req.query('isActive');
+    const offset = (page - 1) * limit;
+
+    const conditions = [];
+    if (search) {
+      conditions.push(
+        sql`(${branches.name} LIKE ${'%' + search + '%'} OR ${branches.code} LIKE ${'%' + search + '%'})`
+      );
+    }
+    if (isActive !== null && isActive !== undefined && isActive !== '') {
+      conditions.push(eq(branches.isActive, isActive === 'true'));
+    }
+
+    const where = conditions.length > 0 ? and(...conditions) : undefined;
+
+    const [totalResult] = await db
+      .select({ total: count() })
+      .from(branches)
+      .where(where);
+
+    const total = totalResult?.total || 0;
+
+    const branchList = await db
+      .select({
+        id: branches.id,
+        name: branches.name,
+        code: branches.code,
+        address: branches.address,
+        phone: branches.phone,
+        isActive: branches.isActive,
+        createdAt: branches.createdAt,
+        updatedAt: branches.updatedAt,
+        createdBy: branches.createdBy,
+        employeeCount: count(employees.id),
+      })
+      .from(branches)
+      .leftJoin(employees, eq(branches.id, employees.branchId))
+      .where(where)
+      .groupBy(branches.id)
+      .orderBy(desc(branches.createdAt))
+      .limit(limit)
+      .offset(offset);
+
+    const data = branchList.map((b) => ({
+      ...b,
+      createdAt: b.createdAt instanceof Date ? b.createdAt.toISOString() : new Date(b.createdAt).toISOString(),
+      updatedAt: b.updatedAt instanceof Date ? b.updatedAt.toISOString() : new Date(b.updatedAt).toISOString(),
+    }));
+
+    return c.json({
+      success: true,
+      data,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+        hasNext: page * limit < total,
+        hasPrev: page > 1,
+      },
+    });
+  } catch (error) {
+    console.error('List branches error:', error);
+    return c.json({
+      success: false,
+      error: 'Internal server error',
+      statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
+    }, HTTP_STATUS.INTERNAL_SERVER_ERROR as any);
+  }
+});
+
+// GET /branches/:id - Get single branch
+branchRoutes.get('/:id', async (c) => {
+  try {
+    const db: Database = (c as any).get('db') || createDatabase(c.env.DB);
+    const id = c.req.param('id');
+
+    const [branch] = await db
+      .select({
+        id: branches.id,
+        name: branches.name,
+        code: branches.code,
+        address: branches.address,
+        phone: branches.phone,
+        isActive: branches.isActive,
+        createdAt: branches.createdAt,
+        updatedAt: branches.updatedAt,
+        createdBy: branches.createdBy,
+        employeeCount: count(employees.id),
+      })
+      .from(branches)
+      .leftJoin(employees, eq(branches.id, employees.branchId))
+      .where(eq(branches.id, id))
+      .groupBy(branches.id);
+
+    if (!branch) {
+      return c.json({
+        success: false,
+        error: 'Branch tidak ditemukan',
+        statusCode: HTTP_STATUS.NOT_FOUND,
+      }, HTTP_STATUS.NOT_FOUND as any);
+    }
+
+    return c.json({
+      success: true,
+      data: {
+        ...branch,
+        createdAt: branch.createdAt instanceof Date ? branch.createdAt.toISOString() : new Date(branch.createdAt).toISOString(),
+        updatedAt: branch.updatedAt instanceof Date ? branch.updatedAt.toISOString() : new Date(branch.updatedAt).toISOString(),
+      },
+    });
+  } catch (error) {
+    console.error('Get branch error:', error);
+    return c.json({
+      success: false,
+      error: 'Internal server error',
+      statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
+    }, HTTP_STATUS.INTERNAL_SERVER_ERROR as any);
+  }
+});
+
+// POST /branches - Create branch
+branchRoutes.post('/', async (c) => {
+  try {
+    const db: Database = (c as any).get('db') || createDatabase(c.env.DB);
+    const payload = (c as any).get('jwtPayload');
+    const body = await c.req.json();
+    const { name, code, address, phone } = body;
+
+    if (!name || !code || !address || !phone) {
+      return c.json({
+        success: false,
+        error: 'Semua field wajib diisi',
+        statusCode: HTTP_STATUS.BAD_REQUEST,
+      }, HTTP_STATUS.BAD_REQUEST as any);
+    }
+
+    const [existing] = await db
+      .select({ id: branches.id })
+      .from(branches)
+      .where(eq(branches.code, code))
+      .limit(1);
+
+    if (existing) {
+      return c.json({
+        success: false,
+        error: 'Kode branch sudah digunakan',
+        statusCode: HTTP_STATUS.CONFLICT,
+      }, HTTP_STATUS.CONFLICT as any);
+    }
+
+    const id = crypto.randomUUID();
+    const now = new Date();
+
+    await db.insert(branches).values({
+      id,
+      name,
+      code,
+      address,
+      phone,
+      isActive: true,
+      createdBy: payload.sub,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    return c.json({
+      success: true,
+      message: 'Branch berhasil dibuat',
+      data: {
+        id,
+        name,
+        code,
+        address,
+        phone,
+        isActive: true,
+        employeeCount: 0,
+        createdAt: now.toISOString(),
+        updatedAt: now.toISOString(),
+        createdBy: payload.sub,
+      },
+    });
+  } catch (error) {
+    console.error('Create branch error:', error);
+    return c.json({
+      success: false,
+      error: 'Internal server error',
+      statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
+    }, HTTP_STATUS.INTERNAL_SERVER_ERROR as any);
+  }
+});
+
+// PUT /branches/:id - Update branch
+branchRoutes.put('/:id', async (c) => {
+  try {
+    const db: Database = (c as any).get('db') || createDatabase(c.env.DB);
+    const id = c.req.param('id');
+    const body = await c.req.json();
+    const { name, address, phone, isActive } = body;
+
+    const [existing] = await db
+      .select({ id: branches.id })
+      .from(branches)
+      .where(eq(branches.id, id))
+      .limit(1);
+
+    if (!existing) {
+      return c.json({
+        success: false,
+        error: 'Branch tidak ditemukan',
+        statusCode: HTTP_STATUS.NOT_FOUND,
+      }, HTTP_STATUS.NOT_FOUND as any);
+    }
+
+    const updateData: Record<string, any> = { updatedAt: new Date() };
+    if (name !== undefined) updateData.name = name;
+    if (address !== undefined) updateData.address = address;
+    if (phone !== undefined) updateData.phone = phone;
+    if (isActive !== undefined) updateData.isActive = isActive;
+
+    await db.update(branches).set(updateData).where(eq(branches.id, id));
+
+    return c.json({
+      success: true,
+      message: 'Branch berhasil diupdate',
+    });
+  } catch (error) {
+    console.error('Update branch error:', error);
+    return c.json({
+      success: false,
+      error: 'Internal server error',
+      statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
+    }, HTTP_STATUS.INTERNAL_SERVER_ERROR as any);
+  }
+});
+
+// DELETE /branches/:id - Delete branch
+branchRoutes.delete('/:id', async (c) => {
+  try {
+    const db: Database = (c as any).get('db') || createDatabase(c.env.DB);
+    const id = c.req.param('id');
+
+    const [existing] = await db
+      .select({ id: branches.id })
+      .from(branches)
+      .where(eq(branches.id, id))
+      .limit(1);
+
+    if (!existing) {
+      return c.json({
+        success: false,
+        error: 'Branch tidak ditemukan',
+        statusCode: HTTP_STATUS.NOT_FOUND,
+      }, HTTP_STATUS.NOT_FOUND as any);
+    }
+
+    const [empCount] = await db
+      .select({ total: count() })
+      .from(employees)
+      .where(eq(employees.branchId, id));
+
+    if (empCount && empCount.total > 0) {
+      return c.json({
+        success: false,
+        error: 'Tidak dapat menghapus branch yang masih memiliki karyawan',
+        statusCode: HTTP_STATUS.CONFLICT,
+      }, HTTP_STATUS.CONFLICT as any);
+    }
+
+    await db.delete(branches).where(eq(branches.id, id));
+
+    return c.json({
+      success: true,
+      message: 'Branch berhasil dihapus',
+    });
+  } catch (error) {
+    console.error('Delete branch error:', error);
+    return c.json({
+      success: false,
+      error: 'Internal server error',
+      statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
+    }, HTTP_STATUS.INTERNAL_SERVER_ERROR as any);
+  }
+});
+
+export { branchRoutes };

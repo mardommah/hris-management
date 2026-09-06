@@ -20,7 +20,9 @@ const config = {
       '@stores/*': './src/lib/stores/*',
       '@services/*': './src/lib/services/*',
       '@utils/*': './src/lib/utils/*',
-      '@assets/*': './src/lib/assets/*'
+      '@assets/*': './src/lib/assets/*',
+      '@shared/*': '../../shared/*',
+      '@/*': '../../*'
     }
   }
 };

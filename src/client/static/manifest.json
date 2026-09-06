@@ -1,0 +1,14 @@
+{
+  "name": "NeoHRIS - HR Management System",
+  "short_name": "NeoHRIS",
+  "description": "Modern Human Resources Information System built for efficiency",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f9fafb",
+  "theme_color": "#3b82f6",
+  "orientation": "portrait-primary",
+  "icons": [],
+  "categories": ["business", "productivity"],
+  "lang": "id",
+  "dir": "ltr"
+}

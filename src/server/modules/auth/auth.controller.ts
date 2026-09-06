@@ -1,274 +1,297 @@
-import { Elysia, t } from 'elysia';
-import { loginSchema } from '@/shared/validators';
-import { AuthService } from './auth.service';
-import { HTTP_STATUS, SUCCESS_MESSAGES, ERROR_MESSAGES } from '@/shared/constants';
-import { AuthenticationError, ValidationErrorClass } from '@/server/middleware/error-handler';
+import { Hono } from 'hono';
+import { jwt } from 'hono/jwt';
+import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
+import { eq } from 'drizzle-orm';
+import { users } from '../../db/schema/users.schema';
+import { branches } from '../../db/schema/branches.schema';
+import { createDatabase, type Database } from '../../db';
+import { HTTP_STATUS } from '../../../shared/constants';
 
-// Create auth service instance
-const authService = new AuthService();
+type Bindings = {
+  DB: D1Database;
+  STORAGE: R2Bucket;
+  JWT_SECRET: string;
+};
 
-export const authModule = new Elysia({ prefix: '/auth' })
-  .post(
-    '/login',
-    async ({ body, jwt, setCookie, set }) => {
-      try {
-        // Validate request body
-        const validation = loginSchema.safeParse(body);
-        if (!validation.success) {
-          throw new ValidationErrorClass(
-            'Validation failed',
-            validation.error.errors.map(err => ({
-              field: err.path.join('.'),
-              message: err.message,
-            }))
-          );
-        }
+type Variables = {
+  jwtPayload: {
+    sub: string;
+    email: string;
+    role: string;
+    branchId: string | null;
+  };
+};
 
-        const { email, password } = validation.data;
+const authRoutes = new Hono<{ Bindings: Bindings; Variables: Variables }>();
 
-        // Authenticate user
-        const result = await authService.authenticate(email, password);
-        
-        if (!result.success) {
-          throw new AuthenticationError(result.error || ERROR_MESSAGES.INVALID_CREDENTIALS);
-        }
+authRoutes.use('*', async (c, next) => {
+  const db = createDatabase(c.env.DB);
+  c.set('db', db as any);
+  await next();
+});
 
-        const { user, token } = result.data!;
+authRoutes.post('/login', async (c) => {
+  try {
+    const body = await c.req.json();
+    const { email, password } = body;
 
-        // Set JWT token in cookie
-        setCookie('auth_token', token, {
-          httpOnly: true,
-          secure: process.env.NODE_ENV === 'production',
-          sameSite: 'strict',
-          maxAge: 7 * 24 * 60 * 60, // 7 days
-          path: '/',
-        });
+    const db: Database = (c as any).get('db') || createDatabase(c.env.DB);
+    const [user] = await db
+      .select({
+        id: users.id,
+        email: users.email,
+        passwordHash: users.passwordHash,
+        role: users.role,
+        branchId: users.branchId,
+        isActive: users.isActive,
+      })
+      .from(users)
+      .where(eq(users.email, email))
+      .limit(1);
 
-        set.status = HTTP_STATUS.OK;
-        
-        return {
-          success: true,
-          message: SUCCESS_MESSAGES.LOGIN_SUCCESS,
-          data: {
-            user: {
-              id: user.id,
-              email: user.email,
-              role: user.role,
-              branch: user.branch ? {
-                id: user.branch.id,
-                name: user.branch.name,
-              } : undefined,
-            },
-          },
-        };
-      } catch (error) {
-        throw error;
-      }
-    },
-    {
-      body: t.Object({
-        email: t.String(),
-        password: t.String(),
-      }),
-      detail: {
-        summary: 'User login',
-        description: 'Authenticate user with email and password',
-        tags: ['Authentication'],
-      },
+    if (!user) {
+      return c.json({
+        success: false,
+        error: 'Email atau password salah',
+        statusCode: HTTP_STATUS.UNAUTHORIZED,
+      }, HTTP_STATUS.UNAUTHORIZED as any);
     }
-  )
 
-  .post(
-    '/logout',
-    ({ setCookie, set }) => {
-      // Clear auth cookie
-      setCookie('auth_token', '', {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'strict',
-        maxAge: 0, // Expire immediately
-        path: '/',
-      });
-
-      set.status = HTTP_STATUS.OK;
-      
-      return {
-        success: true,
-        message: SUCCESS_MESSAGES.LOGOUT_SUCCESS,
-      };
-    },
-    {
-      detail: {
-        summary: 'User logout',
-        description: 'Logout current user',
-        tags: ['Authentication'],
-      },
+    if (!user.isActive) {
+      return c.json({
+        success: false,
+        error: 'Akun tidak aktif',
+        statusCode: HTTP_STATUS.FORBIDDEN,
+      }, HTTP_STATUS.FORBIDDEN as any);
     }
-  )
 
-  .get(
-    '/me',
-    async ({ jwt, cookie: { auth_token } }) => {
-      try {
-        // Verify JWT token from cookie
-        const token = auth_token;
-        
-        if (!token) {
-          throw new AuthenticationError(ERROR_MESSAGES.UNAUTHORIZED);
-        }
-
-        const payload = await jwt.verify(token);
-        
-        if (!payload) {
-          throw new AuthenticationError(ERROR_MESSAGES.UNAUTHORIZED);
-        }
-
-        // Get user data
-        const user = await authService.getUserById(payload.userId as string);
-        
-        if (!user) {
-          throw new AuthenticationError('User not found');
-        }
-
-        return {
-          success: true,
-          data: {
-            id: user.id,
-            email: user.email,
-            role: user.role,
-            branch: user.branch ? {
-              id: user.branch.id,
-              name: user.branch.name,
-            } : undefined,
-          },
-        };
-      } catch (error) {
-        throw error;
-      }
-    },
-    {
-      beforeHandle: async ({ jwt, cookie: { auth_token }, set }) => {
-        // Check if token exists
-        const token = auth_token;
-        
-        if (!token) {
-          set.status = HTTP_STATUS.UNAUTHORIZED;
-          return {
-            success: false,
-            error: ERROR_MESSAGES.UNAUTHORIZED,
-            statusCode: HTTP_STATUS.UNAUTHORIZED,
-          };
-        }
-
-        // Verify token
-        const payload = await jwt.verify(token);
-        
-        if (!payload) {
-          set.status = HTTP_STATUS.UNAUTHORIZED;
-          return {
-            success: false,
-            error: ERROR_MESSAGES.UNAUTHORIZED,
-            statusCode: HTTP_STATUS.UNAUTHORIZED,
-          };
-        }
-      },
-      detail: {
-        summary: 'Get current user',
-        description: 'Get authenticated user information',
-        tags: ['Authentication'],
-      },
+    const bcrypt = await import('bcryptjs');
+    const isValid = await bcrypt.compare(password, user.passwordHash);
+    if (!isValid) {
+      return c.json({
+        success: false,
+        error: 'Email atau password salah',
+        statusCode: HTTP_STATUS.UNAUTHORIZED,
+      }, HTTP_STATUS.UNAUTHORIZED as any);
     }
-  )
 
-  .post(
-    '/refresh',
-    async ({ jwt, cookie: { auth_token }, setCookie }) => {
-      try {
-        const token = auth_token;
-        
-        if (!token) {
-          throw new AuthenticationError(ERROR_MESSAGES.UNAUTHORIZED);
-        }
+    let branch = null;
+    if (user.branchId) {
+      const [branchData] = await db
+        .select({ id: branches.id, name: branches.name })
+        .from(branches)
+        .where(eq(branches.id, user.branchId))
+        .limit(1);
+      branch = branchData || null;
+    }
 
-        // Verify existing token
-        const payload = await jwt.verify(token);
-        
-        if (!payload) {
-          throw new AuthenticationError(ERROR_MESSAGES.UNAUTHORIZED);
-        }
+    const { sign } = await import('hono/jwt');
+    const token = await sign(
+      {
+        sub: user.id,
+        email: user.email,
+        role: user.role,
+        branchId: user.branchId,
+      },
+      c.env.JWT_SECRET,
+      'HS256' // Specify algorithm
+    );
 
-        // Get user data
-        const user = await authService.getUserById(payload.userId as string);
-        
-        if (!user) {
-          throw new AuthenticationError('User not found');
-        }
+    setCookie(c, 'auth_token', token, {
+      httpOnly: true,
+      secure: false, // Set to false for development (localhost)
+      sameSite: 'Lax',
+      maxAge: 7 * 24 * 60 * 60,
+      path: '/',
+    });
 
-        // Generate new token
-        const newToken = await jwt.sign({
-          userId: user.id,
+    return c.json({
+      success: true,
+      message: 'Login successful',
+      data: {
+        user: {
+          id: user.id,
           email: user.email,
           role: user.role,
           branchId: user.branchId,
-          exp: Math.floor(Date.now() / 1000) + (7 * 24 * 60 * 60), // 7 days
-        });
-
-        // Update cookie with new token
-        setCookie('auth_token', newToken, {
-          httpOnly: true,
-          secure: process.env.NODE_ENV === 'production',
-          sameSite: 'strict',
-          maxAge: 7 * 24 * 60 * 60,
-          path: '/',
-        });
-
-        return {
-          success: true,
-          message: 'Token refreshed successfully',
-          data: {
-            user: {
-              id: user.id,
-              email: user.email,
-              role: user.role,
-              branch: user.branch ? {
-                id: user.branch.id,
-                name: user.branch.name,
-              } : undefined,
-            },
-          },
-        };
-      } catch (error) {
-        throw error;
-      }
-    },
-    {
-      beforeHandle: async ({ jwt, cookie: { auth_token }, set }) => {
-        const token = auth_token;
-        
-        if (!token) {
-          set.status = HTTP_STATUS.UNAUTHORIZED;
-          return {
-            success: false,
-            error: ERROR_MESSAGES.UNAUTHORIZED,
-            statusCode: HTTP_STATUS.UNAUTHORIZED,
-          };
-        }
-
-        const payload = await jwt.verify(token);
-        
-        if (!payload) {
-          set.status = HTTP_STATUS.UNAUTHORIZED;
-          return {
-            success: false,
-            error: ERROR_MESSAGES.UNAUTHORIZED,
-            statusCode: HTTP_STATUS.UNAUTHORIZED,
-          };
-        }
+          branch: branch ? { id: branch.id, name: branch.name } : undefined,
+        },
+        token,
       },
-      detail: {
-        summary: 'Refresh token',
-        description: 'Refresh authentication token',
-        tags: ['Authentication'],
-      },
+    });
+  } catch (error) {
+    console.error('Login error:', error);
+    return c.json({
+      success: false,
+      error: 'Internal server error',
+      statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
+    }, HTTP_STATUS.INTERNAL_SERVER_ERROR as any);
+  }
+});
+
+authRoutes.post('/logout', (c) => {
+  try {
+    deleteCookie(c, 'auth_token', { path: '/' });
+    return c.json({
+      success: true,
+      message: 'Logout successful',
+    });
+  } catch (error) {
+    console.error('Logout error:', error);
+    return c.json({
+      success: false,
+      error: 'Internal server error',
+    }, HTTP_STATUS.INTERNAL_SERVER_ERROR as any);
+  }
+});
+
+authRoutes.get('/me', async (c) => {
+  try {
+    const token = getCookie(c, 'auth_token');
+
+    if (!token) {
+      return c.json({
+        success: false,
+        error: 'Unauthorized',
+        statusCode: HTTP_STATUS.UNAUTHORIZED,
+      }, HTTP_STATUS.UNAUTHORIZED as any);
     }
-  );
+
+    const { verify } = await import('hono/jwt');
+    const payload = await verify(token, c.env.JWT_SECRET, 'HS256');
+
+    if (!payload || !payload.sub) {
+      return c.json({
+        success: false,
+        error: 'Token tidak valid',
+        statusCode: HTTP_STATUS.UNAUTHORIZED,
+      }, HTTP_STATUS.UNAUTHORIZED as any);
+    }
+
+    const db = createDatabase(c.env.DB);
+    const [user] = await db
+      .select({
+        id: users.id,
+        email: users.email,
+        role: users.role,
+        branchId: users.branchId,
+        isActive: users.isActive,
+      })
+      .from(users)
+      .where(eq(users.id, payload.sub as string))
+      .limit(1);
+
+    if (!user || !user.isActive) {
+      return c.json({
+        success: false,
+        error: 'User tidak ditemukan atau tidak aktif',
+        statusCode: HTTP_STATUS.UNAUTHORIZED,
+      }, HTTP_STATUS.UNAUTHORIZED as any);
+    }
+
+    let branch = null;
+    if (user.branchId) {
+      const [branchData] = await db
+        .select({ id: branches.id, name: branches.name })
+        .from(branches)
+        .where(eq(branches.id, user.branchId))
+        .limit(1);
+      branch = branchData || null;
+    }
+
+    return c.json({
+      success: true,
+      data: {
+        id: user.id,
+        email: user.email,
+        role: user.role,
+        branchId: user.branchId,
+        branch: branch ? { id: branch.id, name: branch.name } : undefined,
+      },
+    });
+  } catch (error) {
+    console.error('Get user error:', error);
+    return c.json({
+      success: false,
+      error: 'Internal server error',
+    }, HTTP_STATUS.INTERNAL_SERVER_ERROR as any);
+  }
+});
+
+authRoutes.post('/refresh', async (c) => {
+  try {
+    const token = getCookie(c, 'auth_token');
+
+    if (!token) {
+      return c.json({
+        success: false,
+        error: 'Unauthorized',
+        statusCode: HTTP_STATUS.UNAUTHORIZED,
+      }, HTTP_STATUS.UNAUTHORIZED as any);
+    }
+
+    const { verify, sign } = await import('hono/jwt');
+    const payload = await verify(token, c.env.JWT_SECRET, 'HS256');
+
+    if (!payload || !payload.sub) {
+      return c.json({
+        success: false,
+        error: 'Token tidak valid',
+        statusCode: HTTP_STATUS.UNAUTHORIZED,
+      }, HTTP_STATUS.UNAUTHORIZED as any);
+    }
+
+    const db = createDatabase(c.env.DB);
+    const [user] = await db
+      .select({
+        id: users.id,
+        email: users.email,
+        role: users.role,
+        branchId: users.branchId,
+      })
+      .from(users)
+      .where(eq(users.id, payload.sub as string))
+      .limit(1);
+
+    if (!user) {
+      return c.json({
+        success: false,
+        error: 'User tidak ditemukan',
+        statusCode: HTTP_STATUS.UNAUTHORIZED,
+      }, HTTP_STATUS.UNAUTHORIZED as any);
+    }
+
+    const newToken = await sign(
+      {
+        sub: user.id,
+        email: user.email,
+        role: user.role,
+        branchId: user.branchId,
+      },
+      c.env.JWT_SECRET,
+      'HS256' // Specify algorithm
+    );
+
+    setCookie(c, 'auth_token', newToken, {
+      httpOnly: true,
+      secure: false, // Set to false for development (localhost)
+      sameSite: 'Lax',
+      maxAge: 7 * 24 * 60 * 60,
+      path: '/',
+    });
+
+    return c.json({
+      success: true,
+      message: 'Token refreshed',
+      data: { token: newToken },
+    });
+  } catch (error) {
+    console.error('Refresh error:', error);
+    return c.json({
+      success: false,
+      error: 'Internal server error',
+    }, HTTP_STATUS.INTERNAL_SERVER_ERROR as any);
+  }
+});
+
+export { authRoutes };

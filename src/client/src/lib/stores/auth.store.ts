@@ -17,7 +17,6 @@ const initialState: AuthState = {
   loading: false,
   error: null,
 };
-
 // Create auth store
 function createAuthStore() {
   const { subscribe, set, update } = writable<AuthState>(initialState);
@@ -39,7 +38,7 @@ function createAuthStore() {
         });
       } catch (error) {
         console.error('Failed to parse saved user:', error);
-        clearAuth();
+        clearAuth(set);
       }
     }
   }
@@ -57,6 +56,7 @@ function createAuthStore() {
           headers: {
             'Content-Type': 'application/json',
           },
+          credentials: 'include', // Important for cookies
           body: JSON.stringify({ email, password }),
         });
         
@@ -67,17 +67,20 @@ function createAuthStore() {
         }
         
         if (data.success && data.data?.user) {
-          const { user } = data.data;
+          const { user, token } = data.data;
           
           // Save to localStorage
           if (typeof window !== 'undefined') {
             localStorage.setItem('neohris_user', JSON.stringify(user));
+            if (token) {
+              localStorage.setItem('neohris_token', token);
+            }
           }
           
           // Update store
           set({
             user,
-            token: data.data.token || '',
+            token: token || '',
             isAuthenticated: true,
             loading: false,
             error: null,
@@ -106,7 +109,7 @@ function createAuthStore() {
       }
       
       // Clear local state regardless of API response
-      clearAuth();
+      clearAuth(set);
     },
     
     // Get current user from server
@@ -115,7 +118,7 @@ function createAuthStore() {
       
       try {
         const response = await fetch('/api/auth/me', {
-          credentials: 'include',
+          credentials: 'include', // Important for cookies
         });
         
         const data = await response.json();
@@ -153,7 +156,7 @@ function createAuthStore() {
     },
     
     // Clear auth state
-    clear: clearAuth,
+    clear: () => clearAuth(set),
     
     // Update user data
     updateUser: (userData: Partial<AuthUser>) => {
@@ -177,7 +180,7 @@ function createAuthStore() {
 }
 
 // Helper function to clear auth state
-function clearAuth() {
+function clearAuth(set: ReturnType<typeof writable<AuthState>>['set']) {
   if (typeof window !== 'undefined') {
     localStorage.removeItem('neohris_user');
     localStorage.removeItem('neohris_token');

@@ -11,31 +11,17 @@ vars = { APP_ENV = "development" }
 [[d1_databases]]
 binding = "DB"
 database_name = "neohris-db"
-database_id = ""
+database_id = "2f05be00-1d6e-4fe3-82a1-cb293dc53fd7"
+migrations_dir = "src/server/db/migrations"
 
 [[r2_buckets]]
 binding = "STORAGE"
 bucket_name = "neohris-files"
 
 [vars]
-NODE_ENV = "production"
-
-[build]
-command = "bun run build"
-watch_dir = "src"
+NODE_ENV = "development"
+JWT_SECRET = "neohris-dev-jwt-secret-2026"
 
 [dev]
 ip = "localhost"
-port = 3000
-server = "./src/server/index.ts"
-persist_to = ".wrangler/state"
-
-[[rules]]
-type = "Headers"
-headers = {
-  "X-Frame-Options" = "DENY",
-  "X-Content-Type-Options" = "nosniff",
-  "Referrer-Policy" = "strict-origin-when-cross-origin",
-  "Permissions-Policy" = "camera=(), microphone=(), geolocation=()",
-  "Content-Security-Policy" = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:;"
-}
+port = 8787

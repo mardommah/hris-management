@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, uniqueIndex, index } from 'drizzle-orm/sqlite-core';
 import { relations } from 'drizzle-orm';
 import { branches } from './branches.schema';
 import { leaveRequests } from './leave-requests.schema';
@@ -31,9 +31,9 @@ export const employees = sqliteTable('employees', {
 }, (table) => ({
   employeeCodeIdx: uniqueIndex('employees_employee_code_idx').on(table.employeeCode),
   emailIdx: uniqueIndex('employees_email_idx').on(table.email),
-  branchIdIdx: uniqueIndex('employees_branch_id_idx').on(table.branchId),
-  isActiveIdx: uniqueIndex('employees_is_active_idx').on(table.isActive),
-  branchIdIsActiveIdx: uniqueIndex('employees_branch_id_is_active_idx').on(table.branchId, table.isActive),
+  branchIdIdx: index('employees_branch_id_idx').on(table.branchId),
+  isActiveIdx: index('employees_is_active_idx').on(table.isActive),
+  branchIdIsActiveIdx: index('employees_branch_id_is_active_idx').on(table.branchId, table.isActive),
 }));
 
 // Employee relations

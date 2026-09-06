@@ -1,33 +1,41 @@
 <script lang="ts">
-  export let variant: 'primary' | 'secondary' | 'danger' | 'success' | 'warning' = 'primary';
-  export let size: 'sm' | 'md' | 'lg' = 'md';
-  export let disabled = false;
-  export let loading = false;
-  export let fullWidth = false;
-  export let type: 'button' | 'submit' | 'reset' = 'button';
-  
-  // Slot content
-  export let label: string = '';
-  
-  // Click handler
-  export let onClick: (event: MouseEvent) => void = () => {};
-  
-  // Compute classes
-  $: variantClasses = {
+  let {
+    variant = 'primary',
+    size = 'md',
+    disabled = false,
+    loading = false,
+    fullWidth = false,
+    type = 'button',
+    label = '',
+    onclick = undefined,
+    children,
+  }: {
+    variant?: 'primary' | 'secondary' | 'danger' | 'success' | 'warning';
+    size?: 'sm' | 'md' | 'lg';
+    disabled?: boolean;
+    loading?: boolean;
+    fullWidth?: boolean;
+    type?: 'button' | 'submit' | 'reset';
+    label?: string;
+    onclick?: (event: MouseEvent) => void;
+    children?: any;
+  } = $props();
+
+  let variantClasses = $derived({
     primary: 'bg-primary-600 hover:bg-primary-700 text-white focus:ring-primary-500',
     secondary: 'bg-secondary-600 hover:bg-secondary-700 text-white focus:ring-secondary-500',
     danger: 'bg-danger-600 hover:bg-danger-700 text-white focus:ring-danger-500',
     success: 'bg-success-600 hover:bg-success-700 text-white focus:ring-success-500',
     warning: 'bg-warning-600 hover:bg-warning-700 text-white focus:ring-warning-500',
-  }[variant];
-  
-  $: sizeClasses = {
+  }[variant]);
+
+  let sizeClasses = $derived({
     sm: 'px-3 py-1.5 text-sm',
     md: 'px-4 py-2 text-base',
     lg: 'px-6 py-3 text-lg',
-  }[size];
-  
-  $: buttonClasses = `
+  }[size]);
+
+  let buttonClasses = $derived(`
     inline-flex items-center justify-center
     font-medium rounded-lg
     focus:outline-none focus:ring-2 focus:ring-offset-2
@@ -37,20 +45,22 @@
     ${sizeClasses}
     ${fullWidth ? 'w-full' : ''}
     ${loading ? 'cursor-wait' : ''}
-  `;
+  `);
+
+  function handleKeydown(e: KeyboardEvent) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onclick?.(e as any);
+    }
+  }
 </script>
 
 <button
   {type}
   class={buttonClasses}
-  {disabled: disabled || loading}
-  on:click={onClick}
-  on:keydown={(e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      onClick(e as any);
-    }
-  }}
+  disabled={disabled || loading}
+  {onclick}
+  onkeydown={handleKeydown}
 >
   {#if loading}
     <svg
@@ -74,10 +84,10 @@
       />
     </svg>
   {/if}
-  
+
   {#if label}
     <span>{label}</span>
   {:else}
-    <slot />
+    {@render children?.()}
   {/if}
 </button>

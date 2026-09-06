@@ -1,4 +1,3 @@
-import { Elysia } from 'elysia';
 import { HTTP_STATUS } from '@/shared/constants';
 
 interface ValidationError {
@@ -20,9 +19,6 @@ interface ExtendedError extends Error {
   code?: string;
 }
 
-/**
- * Custom error classes for better error handling
- */
 export class AuthenticationError extends Error {
   statusCode = HTTP_STATUS.UNAUTHORIZED;
   constructor(message: string) {
@@ -74,49 +70,41 @@ export class BusinessLogicError extends Error {
   }
 }
 
-/**
- * Centralized error handler middleware
- */
-export const errorHandler = new Elysia().onError(({ error, code }: { error: ExtendedError; code: string }) => {
-  console.error('Error:', {
-    name: error.name,
-    message: error.message,
-    stack: process.env.NODE_ENV === 'development' ? error.stack : undefined,
-    validationErrors: error.validationErrors,
-    code,
-  });
-  
-  // Determine status code
-  const statusCode = error.statusCode || HTTP_STATUS.INTERNAL_SERVER_ERROR;
-  
-  // Build error response
-  const errorResponse: ErrorResponse = {
-    success: false,
-    error: error.message || 'Internal server error',
-    statusCode,
-    timestamp: new Date().toISOString(),
-  };
-  
-  // Add validation errors if available
-  if (error.validationErrors && error.validationErrors.length > 0) {
-    const details: Record<string, string> = {};
-    error.validationErrors.forEach(err => {
-      if (err.field) {
-        details[err.field] = err.message;
-      }
+export const errorHandler = async (c: any, next: any) => {
+  try {
+    await next();
+  } catch (err) {
+    const error = err as ExtendedError;
+    console.error('Error:', {
+      name: error.name,
+      message: error.message,
+      stack: error.stack,
+      validationErrors: error.validationErrors,
     });
-    errorResponse.details = details;
+    
+    const statusCode = error.statusCode || HTTP_STATUS.INTERNAL_SERVER_ERROR;
+    
+    const errorResponse: ErrorResponse = {
+      success: false,
+      error: error.message || 'Internal server error',
+      statusCode,
+      timestamp: new Date().toISOString(),
+    };
+    
+    if (error.validationErrors && error.validationErrors.length > 0) {
+      const details: Record<string, string> = {};
+      error.validationErrors.forEach(err => {
+        if (err.field) {
+          details[err.field] = err.message;
+        }
+      });
+      errorResponse.details = details;
+    }
+    
+    if (statusCode === HTTP_STATUS.INTERNAL_SERVER_ERROR) {
+      errorResponse.error = 'Internal server error';
+    }
+    
+    return c.json(errorResponse, statusCode as any);
   }
-  
-  // Hide internal errors in production
-  if (statusCode === HTTP_STATUS.INTERNAL_SERVER_ERROR && process.env.NODE_ENV === 'production') {
-    errorResponse.error = 'Internal server error';
-  }
-  
-  return new Response(JSON.stringify(errorResponse), {
-    status: statusCode,
-    headers: {
-      'Content-Type': 'application/json',
-    },
-  });
-});
+};

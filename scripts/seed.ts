@@ -2,239 +2,144 @@
 
 /**
  * Database seeding script for NeoHRIS
- * This script populates the database with initial data for development
+ * Generates SQL and executes via wrangler d1
  */
 
-import { drizzle } from 'drizzle-orm/d1';
-import { sql } from 'drizzle-orm';
-import * as schema from '../src/server/db/schema';
+import { execSync } from 'child_process';
+import { writeFileSync, unlinkSync } from 'fs';
 
-// Helper function to hash password
-async function hashPassword(password: string): Promise<string> {
-  const bcrypt = await import('bcryptjs');
-  const salt = await bcrypt.genSalt(10);
-  return bcrypt.hash(password, salt);
+function uuid(): string {
+  return crypto.randomUUID();
 }
 
-async function seed() {
-  console.log('🌱 Starting database seeding...');
+function hashPassword(password: string): string {
+  const bcrypt = require('bcryptjs');
+  const salt = bcrypt.genSaltSync(10);
+  return bcrypt.hashSync(password, salt);
+}
+
+function escapeSQL(value: string): string {
+  return value.replace(/'/g, "''");
+}
+
+async function generateSeedSQL(): Promise<string> {
+  const statements: string[] = [];
+
+  // 1. SuperAdmin (without branch_id because of circular dependency)
+  const superadminId = uuid();
+  const superadminHash = hashPassword('Admin123!');
+  statements.push(
+    `INSERT INTO users (id, email, password_hash, role, branch_id, is_active, created_at, updated_at) VALUES ('${superadminId}', 'superadmin@neohris.com', '${escapeSQL(superadminHash)}', 'superadmin', NULL, 1, ${Date.now()}, ${Date.now()});`
+  );
+
+  // 2. Branches (now superadmin exists, so we can reference it)
+  const branches = [
+    { id: uuid(), name: 'Jakarta Head Office', code: 'JKT001', address: 'Jl. Sudirman No. 1, Jakarta Pusat', phone: '021-12345678' },
+    { id: uuid(), name: 'Surabaya Branch', code: 'SBY001', address: 'Jl. Pemuda No. 10, Surabaya', phone: '031-87654321' },
+    { id: uuid(), name: 'Bandung Branch', code: 'BDG001', address: 'Jl. Asia Afrika No. 100, Bandung', phone: '022-23456789' },
+  ];
+
+  for (const b of branches) {
+    statements.push(
+      `INSERT INTO branches (id, name, code, address, phone, is_active, created_by, created_at, updated_at) VALUES ('${b.id}', '${escapeSQL(b.name)}', '${b.code}', '${escapeSQL(b.address)}', '${b.phone}', 1, '${superadminId}', ${Date.now()}, ${Date.now()});`
+    );
+  }
+
+  // 3. Admin users (now branches exist)
+  const adminHash = hashPassword('Admin123!');
+  for (const b of branches) {
+    statements.push(
+      `INSERT INTO users (id, email, password_hash, role, branch_id, is_active, created_at, updated_at) VALUES ('${uuid()}', 'admin.${b.code.toLowerCase()}@neohris.com', '${escapeSQL(adminHash)}', 'admin', '${b.id}', 1, ${Date.now()}, ${Date.now()});`
+    );
+  }
+
+  // 4. Employees
+  const empData: Record<string, Array<{code: string, name: string, position: string, gender: string}>> = {
+    JKT001: [
+      { code: 'JKT001001', name: 'John Doe', position: 'Manager', gender: 'male' },
+      { code: 'JKT001002', name: 'Jane Smith', position: 'Supervisor', gender: 'female' },
+      { code: 'JKT001003', name: 'Robert Johnson', position: 'Staff', gender: 'male' },
+      { code: 'JKT001004', name: 'Sarah Williams', position: 'Staff', gender: 'female' },
+      { code: 'JKT001005', name: 'Michael Brown', position: 'Staff', gender: 'male' },
+    ],
+    SBY001: [
+      { code: 'SBY001001', name: 'David Wilson', position: 'Branch Manager', gender: 'male' },
+      { code: 'SBY001002', name: 'Lisa Taylor', position: 'Supervisor', gender: 'female' },
+      { code: 'SBY001003', name: 'James Miller', position: 'Staff', gender: 'male' },
+      { code: 'SBY001004', name: 'Maria Garcia', position: 'Staff', gender: 'female' },
+    ],
+    BDG001: [
+      { code: 'BDG001001', name: 'Daniel Martinez', position: 'Branch Manager', gender: 'male' },
+      { code: 'BDG001002', name: 'Emily Anderson', position: 'Supervisor', gender: 'female' },
+      { code: 'BDG001003', name: 'Thomas Thomas', position: 'Staff', gender: 'male' },
+    ],
+  };
+
+  for (const b of branches) {
+    const emps = empData[b.code] || [];
+    for (const e of emps) {
+      const joinDate = Date.now() - Math.floor(Math.random() * 3 * 365 * 24 * 60 * 60 * 1000);
+      statements.push(
+        `INSERT INTO employees (id, branch_id, employee_code, full_name, email, phone, gender, position, employment_status, join_date, leave_quota, leave_used, is_active, created_at, updated_at) VALUES ('${uuid()}', '${b.id}', '${e.code}', '${escapeSQL(e.name)}', '${e.code.toLowerCase()}@neohris.com', '08${Math.floor(Math.random() * 1000000000).toString().padStart(10, '0')}', '${e.gender}', '${e.position}', 'permanent', ${joinDate}, 12, ${Math.floor(Math.random() * 5)}, 1, ${Date.now()}, ${Date.now()});`
+      );
+    }
+  }
+
+  return statements.join('\n');
+}
+
+async function main() {
+  console.log('🗑️  Resetting local database...');
+  const dbPath = '.wrangler/state/v3/d1/miniflare-D1DatabaseObject/08680a71cc9c3b8315f1e17359a818f2e97f0090e4c5137a03ce90f2971b6950.sqlite';
   
   try {
-    // Get database from environment (for Cloudflare Workers)
-    // In development, we'll use a local SQLite database
-    const db = drizzle({
-      schema,
-      driver: 'sqlite',
-      connection: { filename: './neohris-dev.db' }
-    });
-    
-    // Clear existing data (optional)
-    console.log('🧹 Clearing existing data...');
-    await db.delete(schema.leaveHistory);
-    await db.delete(schema.leaveRequests);
-    await db.delete(schema.employees);
-    await db.delete(schema.branches);
-    await db.delete(schema.users);
-    
-    // 1. Create SuperAdmin user
-    console.log('👤 Creating SuperAdmin user...');
-    const superadminPassword = await hashPassword('Admin123!');
-    const [superadmin] = await db.insert(schema.users).values({
-      id: '00000000-0000-0000-0000-000000000001',
-      email: 'superadmin@neohris.com',
-      passwordHash: superadminPassword,
-      role: 'superadmin',
-      isActive: true,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    }).returning();
-    
-    // 2. Create branches
-    console.log('🏢 Creating branches...');
-    const branches = [
-      {
-        id: '00000000-0000-0000-0000-000000000002',
-        name: 'Jakarta Head Office',
-        code: 'JKT001',
-        address: 'Jl. Sudirman No. 1, Jakarta Pusat',
-        phone: '021-12345678',
-        isActive: true,
-        createdBy: superadmin.id,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-      {
-        id: '00000000-0000-0000-0000-000000000003',
-        name: 'Surabaya Branch',
-        code: 'SBY001',
-        address: 'Jl. Pemuda No. 10, Surabaya',
-        phone: '031-87654321',
-        isActive: true,
-        createdBy: superadmin.id,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-      {
-        id: '00000000-0000-0000-0000-000000000004',
-        name: 'Bandung Branch',
-        code: 'BDG001',
-        address: 'Jl. Asia Afrika No. 100, Bandung',
-        phone: '022-23456789',
-        isActive: true,
-        createdBy: superadmin.id,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-    ];
-    
-    const insertedBranches = await db.insert(schema.branches).values(branches).returning();
-    
-    // 3. Create admin users for each branch
-    console.log('👥 Creating admin users for branches...');
-    const adminUsers = [];
-    
-    for (const branch of insertedBranches) {
-      const password = await hashPassword('Admin123!');
-      adminUsers.push({
-        email: `admin.${branch.code.toLowerCase()}@neohris.com`,
-        passwordHash: password,
-        role: 'admin',
-        branchId: branch.id,
-        isActive: true,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      });
-    }
-    
-    await db.insert(schema.users).values(adminUsers);
-    
-    // 4. Create employees for each branch
-    console.log('👨‍💼 Creating employees...');
-    const employees = [];
-    
-    const branchEmployees = {
-      JKT001: [
-        { code: 'JKT001001', name: 'John Doe', position: 'Manager', gender: 'male' },
-        { code: 'JKT001002', name: 'Jane Smith', position: 'Supervisor', gender: 'female' },
-        { code: 'JKT001003', name: 'Robert Johnson', position: 'Staff', gender: 'male' },
-        { code: 'JKT001004', name: 'Sarah Williams', position: 'Staff', gender: 'female' },
-        { code: 'JKT001005', name: 'Michael Brown', position: 'Staff', gender: 'male' },
-      ],
-      SBY001: [
-        { code: 'SBY001001', name: 'David Wilson', position: 'Branch Manager', gender: 'male' },
-        { code: 'SBY001002', name: 'Lisa Taylor', position: 'Supervisor', gender: 'female' },
-        { code: 'SBY001003', name: 'James Miller', position: 'Staff', gender: 'male' },
-        { code: 'SBY001004', name: 'Maria Garcia', position: 'Staff', gender: 'female' },
-      ],
-      BDG001: [
-        { code: 'BDG001001', name: 'Daniel Martinez', position: 'Branch Manager', gender: 'male' },
-        { code: 'BDG001002', name: 'Emily Anderson', position: 'Supervisor', gender: 'female' },
-        { code: 'BDG001003', name: 'Thomas Thomas', position: 'Staff', gender: 'male' },
-      ],
-    };
-    
-    let employeeIndex = 1;
-    for (const branch of insertedBranches) {
-      const branchCode = branch.code;
-      const branchEmployeesList = branchEmployees[branchCode as keyof typeof branchEmployees] || [];
-      
-      for (const emp of branchEmployeesList) {
-        const email = `${emp.code.toLowerCase()}@neohris.com`;
-        const joinDate = new Date();
-        joinDate.setFullYear(joinDate.getFullYear() - Math.floor(Math.random() * 3)); // 0-2 years ago
-        
-        employees.push({
-          id: `00000000-0000-0000-0000-0000000${employeeIndex.toString().padStart(3, '0')}`,
-          branchId: branch.id,
-          employeeCode: emp.code,
-          fullName: emp.name,
-          email,
-          phone: `08${Math.floor(Math.random() * 1000000000).toString().padStart(10, '0')}`,
-          gender: emp.gender,
-          position: emp.position,
-          employmentStatus: 'permanent',
-          joinDate,
-          leaveQuota: 12,
-          leaveUsed: Math.floor(Math.random() * 5), // 0-4 days used
-          isActive: true,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        });
-        
-        employeeIndex++;
-      }
-    }
-    
-    await db.insert(schema.employees).values(employees);
-    
-    // 5. Create sample leave requests
-    console.log('📅 Creating sample leave requests...');
-    const insertedEmployees = await db.select().from(schema.employees);
-    
-    const leaveRequests = [];
-    const leaveReasons = [
-      'Annual leave',
-      'Sick leave',
-      'Family matters',
-      'Personal leave',
-      'Wedding',
-      'Medical checkup',
-      'Holiday',
-    ];
-    
-    const statuses: Array<'pending' | 'approved' | 'rejected'> = ['pending', 'approved', 'rejected'];
-    
-    for (let i = 0; i < 10; i++) {
-      const employee = insertedEmployees[Math.floor(Math.random() * insertedEmployees.length)];
-      const startDate = new Date();
-      startDate.setDate(startDate.getDate() + Math.floor(Math.random() * 30) + 1); // 1-30 days from now
-      
-      const endDate = new Date(startDate);
-      endDate.setDate(endDate.getDate() + Math.floor(Math.random() * 5) + 1); // 1-5 days duration
-      
-      const status = statuses[Math.floor(Math.random() * statuses.length)];
-      
-      leaveRequests.push({
-        employeeId: employee.id,
-        branchId: employee.branchId,
-        startDate,
-        endDate,
-        totalDays: Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 3600 * 24)) + 1,
-        reason: leaveReasons[Math.floor(Math.random() * leaveReasons.length)],
-        status,
-        submittedAt: new Date(),
-        reviewedAt: status !== 'pending' ? new Date() : null,
-        reviewedBy: status !== 'pending' ? superadmin.id : null,
-        rejectionReason: status === 'rejected' ? 'Insufficient documentation' : null,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      });
-    }
-    
-    await db.insert(schema.leaveRequests).values(leaveRequests);
-    
-    console.log('✅ Database seeding completed successfully!');
-    console.log('\n📊 Seeding Summary:');
-    console.log(`   SuperAdmin: 1 user (superadmin@neohris.com / Admin123!)`);
-    console.log(`   Branches: ${insertedBranches.length}`);
-    console.log(`   Admin Users: ${adminUsers.length}`);
-    console.log(`   Employees: ${employees.length}`);
-    console.log(`   Leave Requests: ${leaveRequests.length}`);
-    console.log('\n🔑 Default Credentials:');
-    console.log('   SuperAdmin: superadmin@neohris.com / Admin123!');
-    console.log('   Admin Jakarta: admin.jkt001@neohris.com / Admin123!');
-    console.log('   Admin Surabaya: admin.sby001@neohris.com / Admin123!');
-    console.log('   Admin Bandung: admin.bdg001@neohris.com / Admin123!');
-    
+    // Delete local database files
+    execSync(`rm -f ${dbPath}*`, { stdio: 'pipe' });
+    console.log('✅ Local database files deleted');
   } catch (error) {
-    console.error('❌ Database seeding failed:', error);
+    console.warn('⚠️  Could not delete local database files (might not exist)');
+  }
+
+  console.log('\n� Running migrations...');
+  try {
+    execSync('npx wrangler d1 migrations apply neohris-db', { stdio: 'inherit' });
+    console.log('✅ Migrations applied');
+  } catch (error) {
+    console.error('❌ Failed to apply migrations');
     process.exit(1);
+  }
+
+  console.log('\n🌱 Generating seed SQL...');
+  const sql = await generateSeedSQL();
+
+  const tmpFile = '/tmp/neohris-seed.sql';
+  writeFileSync(tmpFile, sql);
+  
+  console.log(`📄 SQL file generated: ${tmpFile}`);
+
+  console.log('\n� Executing seed...');
+  const isRemote = process.argv.includes('--remote');
+  const remoteFlag = isRemote ? ' --remote' : '';
+  try {
+    execSync(`npx wrangler d1 execute neohris-db --file=${tmpFile}${remoteFlag}`, { stdio: 'inherit' });
+    console.log('\n✅ Database seeding completed!');
+    console.log('\n📊 Summary:');
+    console.log('   SuperAdmin: 1 (superadmin@neohris.com / Admin123!)');
+    console.log('   Branches: 3');
+    console.log('   Admin Users: 3');
+    console.log('   Employees: 12');
+  } catch (error) {
+    console.error('\n❌ Seeding failed');
+    console.log(`\n💡 You can inspect the SQL file at: ${tmpFile}`);
+    process.exit(1);
+  } finally {
+    // Clean up temp file
+    try {
+      unlinkSync(tmpFile);
+    } catch (e) {
+      // Ignore cleanup errors
+    }
   }
 }
 
-// Run seeding
-if (import.meta.main) {
-  seed();
-}
-
-export { seed };
+main();
