@@ -1,5 +1,6 @@
 <script lang="ts">
   import { authStore } from '$lib/stores/auth.store';
+  import { goto } from '$app/navigation';
   import Card from '$lib/components/ui/Card.svelte';
   import Spinner from '$lib/components/ui/Spinner.svelte';
   import StatusBadge from '$lib/components/ui/StatusBadge.svelte';
@@ -11,10 +12,15 @@
   let dashData = $state<SuperAdminDashboardData | null>(null);
   let adminData = $state<AdminDashboardSummary | null>(null);
 
-  const user = $authStore.user;
-  const isSuperAdmin = user?.role === 'superadmin';
+  const user = $derived($authStore.user);
+  const isSuperAdmin = $derived(user?.role === 'superadmin');
 
   onMount(async () => {
+    if (!$authStore.isAuthenticated) {
+      goto('/login', { replaceState: true });
+      return;
+    }
+
     try {
       if (isSuperAdmin) {
         const res = await dashboardService.getSuperAdminData();
