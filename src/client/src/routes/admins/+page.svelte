@@ -1,6 +1,7 @@
 <script lang="ts">
   import { adminStore } from '$lib/stores/admin.store';
   import { branchStore } from '$lib/stores/branch.store';
+  import { authStore } from '$lib/stores/auth.store';
   import { toast } from '$lib/stores/toast.store';
   import Card from '$lib/components/ui/Card.svelte';
   import Button from '$lib/components/ui/Button.svelte';
@@ -8,15 +9,24 @@
   import Spinner from '$lib/components/ui/Spinner.svelte';
   import StatusBadge from '$lib/components/ui/StatusBadge.svelte';
   import Modal from '$lib/components/ui/Modal.svelte';
+  import FilterModal from '$lib/components/ui/FilterModal.svelte';
   import Pagination from '$lib/components/ui/Pagination.svelte';
   import type { Admin } from '$lib/services/admin.service';
-  import { onMount } from 'svelte';
+  import { goto } from '$app/navigation';
 
   let showModal = $state(false);
+  let showFilterModal = $state(false);
   let editingAdmin = $state<Admin | null>(null);
   let search = $state('');
-  let filterBranch = $state('');
-  let filterIsActive = $state('');
+  let activeFilters = $state<Record<string, any>>({});
+
+  let filterConfig = $derived([
+    { key: 'branchId', label: 'Cabang', type: 'select' as const, options: $branchStore.items.map(b => ({ value: b.id, label: b.name })) },
+    { key: 'isActive', label: 'Status', type: 'select' as const, options: [
+      { value: 'true', label: 'Aktif' },
+      { value: 'false', label: 'Tidak Aktif' },
+    ]},
+  ]);
 
   let form = $state({
     email: '',
@@ -30,9 +40,17 @@
     admin: 'Admin',
   };
 
-  onMount(() => {
-    adminStore.load();
-    branchStore.load({ limit: 100 });
+  let loaded = false;
+
+  $effect(() => {
+    if ($authStore.user && $authStore.user.role !== 'superadmin') {
+      toast.error('Hanya superadmin yang dapat mengakses halaman ini');
+      goto('/dashboard', { replaceState: true });
+    } else if ($authStore.user?.role === 'superadmin' && !loaded) {
+      loaded = true;
+      adminStore.load();
+      branchStore.load({ limit: 100 });
+    }
   });
 
   function openCreate() {
@@ -90,25 +108,31 @@
     }
   }
 
-  function handleFilterChange() {
-    adminStore.setFilters({ search, branchId: filterBranch, isActive: filterIsActive });
+  function handleSearch() {
+    adminStore.setFilters({ search, ...activeFilters });
   }
 
-  function resetFilter() {
-    search = '';
-    filterBranch = '';
-    filterIsActive = '';
-    adminStore.setFilters({ search: undefined, branchId: undefined, isActive: undefined });
+  function handleApplyFilter(values: Record<string, any>) {
+    activeFilters = {
+      branchId: values.branchId || undefined,
+      isActive: values.isActive || undefined,
+    };
+    adminStore.setFilters({ search, ...activeFilters });
+  }
+
+  function handleResetFilter() {
+    activeFilters = {};
+    adminStore.setFilters({ search: search || undefined });
   }
 </script>
 
 <div class="space-y-6">
-  <div class="flex items-center justify-between">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
     <div>
       <h1 class="text-2xl font-bold text-gray-900">Manajemen Admin</h1>
       <p class="text-sm text-gray-500 mt-1">Kelola akun admin dan superadmin</p>
     </div>
-    <Button onclick={openCreate}>Tambah Admin</Button>
+    <Button onclick={openCreate} size="sm">Tambah Admin</Button>
   </div>
 
   <Card>
@@ -123,38 +147,20 @@
             }}
           />
         </div>
-        <div class="w-full sm:w-48">
-          <select
-            class="block w-full rounded-lg border border-gray-300 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary-500"
-            bind:value={filterBranch}
-          >
-            <option value="">Semua Cabang</option>
-            {#each $branchStore.items as branch}
-              <option value={branch.id}>{branch.name}</option>
-            {/each}
-          </select>
-        </div>
-        <div class="w-full sm:w-40">
-          <select
-            class="block w-full rounded-lg border border-gray-300 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary-500"
-            bind:value={filterIsActive}
-          >
-            <option value="">Semua Status</option>
-            <option value="true">Aktif</option>
-            <option value="false">Tidak Aktif</option>
-          </select>
-        </div>
-        <Button onclick={handleFilterChange}>
+        <Button onclick={handleSearch}>
           <svg class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
           </svg>
           Cari
         </Button>
-        <Button variant="secondary" onclick={resetFilter}>
+        <Button variant="secondary" onclick={() => showFilterModal = true}>
           <svg class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
           </svg>
-          Reset
+          Filter
+          {#if Object.keys(activeFilters).length > 0}
+            <span class="ml-1 bg-primary-500 text-white text-xs rounded-full px-1.5 py-0.5">{Object.keys(activeFilters).length}</span>
+          {/if}
         </Button>
       </div>
     </div>
@@ -170,13 +176,13 @@
         </svg>
         <h3 class="mt-2 text-sm font-medium text-gray-900">Tidak ada data admin</h3>
         <p class="mt-1 text-sm text-gray-500">
-          {#if search || filterBranch || filterIsActive}
+          {#if search || Object.keys(activeFilters).length > 0}
             Tidak ada admin yang cocok dengan filter yang dipilih.
           {:else}
             Belum ada akun admin yang dibuat.
           {/if}
         </p>
-        {#if !search && !filterBranch && !filterIsActive}
+        {#if !search && Object.keys(activeFilters).length === 0}
           <div class="mt-6">
             <Button onclick={openCreate}>Tambah Admin</Button>
           </div>
@@ -286,3 +292,12 @@
     </div>
   </form>
 </Modal>
+
+<FilterModal
+  bind:open={showFilterModal}
+  title="Filter Admin"
+  filters={filterConfig}
+  onApply={handleApplyFilter}
+  onReset={handleResetFilter}
+  onClose={() => showFilterModal = false}
+/>

@@ -196,11 +196,20 @@ employeeRoutes.post('/', async (c) => {
     const payload = (c as any).get('jwtPayload');
     const body = await c.req.json();
     const {
-      branchId, employeeCode, fullName, email, phone,
+      branchId, employeeCode, fullName, address, phone,
       gender, position, employmentStatus, joinDate, leaveQuota
     } = body;
 
-    if (!branchId || !employeeCode || !fullName || !email || !phone || !gender || !position || !employmentStatus || !joinDate) {
+    // Only superadmin can create employees
+    if (payload.role !== 'superadmin') {
+      return c.json({
+        success: false,
+        error: 'Hanya superadmin yang dapat membuat karyawan',
+        statusCode: HTTP_STATUS.FORBIDDEN,
+      }, HTTP_STATUS.FORBIDDEN as any);
+    }
+
+    if (!branchId || !employeeCode || !fullName || !address || !phone || !gender || !position || !employmentStatus || !joinDate) {
       return c.json({
         success: false,
         error: 'Semua field wajib diisi',
@@ -208,17 +217,17 @@ employeeRoutes.post('/', async (c) => {
       }, HTTP_STATUS.BAD_REQUEST as any);
     }
 
-    // Admin can only create employees in their own branch
-    if (payload.role === 'admin' && payload.branchId && branchId !== payload.branchId) {
+    // Validate employment status
+    const validStatuses = ['pkwtt', 'pkwt', 'trainee', 'parttime'];
+    if (!validStatuses.includes(employmentStatus)) {
       return c.json({
         success: false,
-        error: 'Admin hanya dapat membuat karyawan di cabang sendiri',
-        statusCode: HTTP_STATUS.FORBIDDEN,
-      }, HTTP_STATUS.FORBIDDEN as any);
+        error: 'Status karyawan tidak valid',
+        statusCode: HTTP_STATUS.BAD_REQUEST,
+      }, HTTP_STATUS.BAD_REQUEST as any);
     }
 
-    // Admin cannot set leave quota, use default
-    const finalLeaveQuota = payload.role === 'admin' ? 12 : (leaveQuota || 12);
+    const finalLeaveQuota = leaveQuota || 12;
 
     const [existingCode] = await db
       .select({ id: employees.id })
@@ -229,21 +238,7 @@ employeeRoutes.post('/', async (c) => {
     if (existingCode) {
       return c.json({
         success: false,
-        error: 'Kode karyawan sudah digunakan',
-        statusCode: HTTP_STATUS.CONFLICT,
-      }, HTTP_STATUS.CONFLICT as any);
-    }
-
-    const [existingEmail] = await db
-      .select({ id: employees.id })
-      .from(employees)
-      .where(eq(employees.email, email))
-      .limit(1);
-
-    if (existingEmail) {
-      return c.json({
-        success: false,
-        error: 'Email sudah digunakan',
+        error: 'NIK karyawan sudah digunakan',
         statusCode: HTTP_STATUS.CONFLICT,
       }, HTTP_STATUS.CONFLICT as any);
     }
@@ -270,13 +265,13 @@ employeeRoutes.post('/', async (c) => {
       branchId,
       employeeCode,
       fullName,
-      email,
+      email: address,
       phone,
       gender: gender as 'male' | 'female',
       position,
-      employmentStatus: employmentStatus as 'permanent' | 'contract' | 'internship',
+      employmentStatus: employmentStatus as any,
       joinDate: new Date(joinDate),
-      leaveQuota: leaveQuota || 12,
+      leaveQuota: finalLeaveQuota,
       leaveUsed: 0,
       isActive: true,
       createdAt: now,
@@ -291,13 +286,13 @@ employeeRoutes.post('/', async (c) => {
         branchId,
         employeeCode,
         fullName,
-        email,
+        address,
         phone,
         gender,
         position,
         employmentStatus,
         joinDate: new Date(joinDate).toISOString(),
-      leaveQuota: finalLeaveQuota,
+        leaveQuota: finalLeaveQuota,
         leaveUsed: 0,
         isActive: true,
         createdAt: now.toISOString(),

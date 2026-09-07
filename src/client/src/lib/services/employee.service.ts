@@ -10,7 +10,7 @@ export interface Employee {
   phone: string;
   gender: 'male' | 'female';
   position: string;
-  employmentStatus: 'permanent' | 'contract' | 'internship';
+  employmentStatus: 'pkwtt' | 'pkwt' | 'trainee' | 'parttime';
   joinDate: string;
   leaveQuota: number;
   leaveUsed: number;
@@ -27,18 +27,18 @@ export interface EmployeeFilter {
   isActive?: boolean;
   branchId?: string;
   gender?: 'male' | 'female';
-  employmentStatus?: 'permanent' | 'contract' | 'internship';
+  employmentStatus?: 'pkwtt' | 'pkwt' | 'trainee' | 'parttime';
 }
 
 export interface CreateEmployeeData {
   branchId: string;
   employeeCode: string;
   fullName: string;
-  email: string;
+  address: string;
   phone: string;
   gender: 'male' | 'female';
   position: string;
-  employmentStatus: 'permanent' | 'contract' | 'internship';
+  employmentStatus: 'pkwtt' | 'pkwt' | 'trainee' | 'parttime';
   joinDate: string;
   leaveQuota?: number;
 }

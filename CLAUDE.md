@@ -28,6 +28,9 @@
 - UI components: `src/client/src/lib/components/ui/`
 
 ## Recent Changes
+- **2026-09-07:** Fixed employee add access control — only superadmin can add/import employees (button hidden for admin). Backend POST /employees now rejects non-superadmin. Changed form fields: "email" → "alamat", "kode karyawan" → "NIK karyawan", employmentStatus options changed to pkwtt/pkwt/trainee/parttime. Removed email column from table display.
+- **2026-09-07:** Fixed leave creation ISE — removed overly restrictive unique indexes on `employeeId`, `branchId`, `status` in leave_requests table (changed to regular indexes). Also fixed leave_history unique indexes. Added searchable employee dropdown in leave submission modal.
+- **2026-09-07:** Created reusable `FilterModal.svelte` component at `src/client/src/lib/components/ui/FilterModal.svelte`. Supports text, select, and date filter types with Cari/Reset buttons in modal. Updated employees, admins, and leaves pages to use FilterModal instead of inline filter dropdowns. Filter state tracked with `activeFilters` object. Filter count badge shown on button when filters active.
 - **2026-09-06:** Added dashboard backend routes (`/dashboard/superadmin`, `/dashboard/admin`) with JWT protection. Created `src/server/modules/dashboard/dashboard.controller.ts`.
 - **2026-09-06:** Added branches module (`/branches` CRUD + employee count) at `src/server/modules/branches/branches.controller.ts`.
 - **2026-09-06:** Added employees module (`/employees` CRUD + CSV import) at `src/server/modules/employees/employees.controller.ts`.

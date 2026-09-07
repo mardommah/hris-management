@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, index } from 'drizzle-orm/sqlite-core';
 import { relations } from 'drizzle-orm';
 import { leaveRequests } from './leave-requests.schema';
 import { users } from './users.schema';
@@ -16,8 +16,8 @@ export const leaveHistory = sqliteTable('leave_history', {
   notes: text('notes'),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
 }, (table) => ({
-  leaveRequestIdIdx: uniqueIndex('leave_history_leave_request_id_idx').on(table.leaveRequestId),
-  createdAtIdx: uniqueIndex('leave_history_created_at_idx').on(table.createdAt),
+  leaveRequestIdIdx: index('leave_history_leave_request_id_idx').on(table.leaveRequestId),
+  createdAtIdx: index('leave_history_created_at_idx').on(table.createdAt),
 }));
 
 // Leave history relations

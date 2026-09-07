@@ -2,13 +2,14 @@
   import { employeeStore } from '$lib/stores/employee.store';
   import { branchStore } from '$lib/stores/branch.store';
   import { toast } from '$lib/stores/toast.store';
-  import { isAdmin, userBranchId } from '$lib/stores/auth.store';
+  import { isSuperAdmin, isAdmin, userBranchId } from '$lib/stores/auth.store';
   import Card from '$lib/components/ui/Card.svelte';
   import Button from '$lib/components/ui/Button.svelte';
   import Input from '$lib/components/ui/Input.svelte';
   import Spinner from '$lib/components/ui/Spinner.svelte';
   import StatusBadge from '$lib/components/ui/StatusBadge.svelte';
   import Modal from '$lib/components/ui/Modal.svelte';
+  import FilterModal from '$lib/components/ui/FilterModal.svelte';
   import Pagination from '$lib/components/ui/Pagination.svelte';
   import CsvImportModal from '$lib/components/ui/CsvImportModal.svelte';
   import type { Employee } from '$lib/services/employee.service';
@@ -16,20 +17,30 @@
 
   let showModal = $state(false);
   let showImportModal = $state(false);
+  let showFilterModal = $state(false);
   let editingEmployee = $state<Employee | null>(null);
   let search = $state('');
-  let filterStatus = $state('');
-  let filterBranch = $state('');
+  let activeFilters = $state<Record<string, any>>({});
+
+  let filterConfig = $derived([
+    { key: 'isActive', label: 'Status', type: 'select' as const, options: [
+      { value: 'true', label: 'Aktif' },
+      { value: 'false', label: 'Nonaktif' },
+    ]},
+    ...($isAdmin ? [] : [
+      { key: 'branchId', label: 'Cabang', type: 'select' as const, options: $branchStore.items.map(b => ({ value: b.id, label: b.name })) },
+    ]),
+  ]);
 
   let form = $state({
     branchId: '',
     employeeCode: '',
     fullName: '',
-    email: '',
+    address: '',
     phone: '',
     gender: 'male' as 'male' | 'female',
     position: '',
-    employmentStatus: 'permanent' as 'permanent' | 'contract' | 'internship',
+    employmentStatus: 'pkwtt' as 'pkwtt' | 'pkwt' | 'trainee' | 'parttime',
     joinDate: '',
     leaveQuota: 12,
   });
@@ -47,11 +58,11 @@
       branchId: $isAdmin && $userBranchId ? $userBranchId : '',
       employeeCode: '',
       fullName: '',
-      email: '',
+      address: '',
       phone: '',
       gender: 'male',
       position: '',
-      employmentStatus: 'permanent',
+      employmentStatus: 'pkwtt',
       joinDate: new Date().toISOString().split('T')[0],
       leaveQuota: 12,
     };
@@ -64,11 +75,11 @@
       branchId: emp.branchId,
       employeeCode: emp.employeeCode,
       fullName: emp.fullName,
-      email: emp.email,
+      address: (emp as any).address || '',
       phone: emp.phone,
       gender: emp.gender,
       position: emp.position,
-      employmentStatus: emp.employmentStatus,
+      employmentStatus: emp.employmentStatus as any,
       joinDate: emp.joinDate.split('T')[0],
       leaveQuota: emp.leaveQuota,
     };
@@ -105,26 +116,31 @@
   function handleSearch() {
     employeeStore.setFilters({
       search,
-      isActive: filterStatus === '' ? undefined : filterStatus === 'active',
-      branchId: filterBranch || undefined,
+      ...activeFilters,
     });
   }
 
-  function resetFilter() {
-    search = '';
-    filterStatus = '';
-    filterBranch = '';
+  function handleApplyFilter(values: Record<string, any>) {
+    activeFilters = {
+      isActive: values.isActive === 'true' ? true : values.isActive === 'false' ? false : undefined,
+      branchId: values.branchId || undefined,
+    };
     employeeStore.setFilters({
-      search: undefined,
-      isActive: undefined,
-      branchId: undefined,
+      search,
+      ...activeFilters,
+    });
+  }
+
+  function handleResetFilter() {
+    activeFilters = {};
+    employeeStore.setFilters({
+      search: search || undefined,
     });
   }
 
   let headers = [
-    { key: 'employeeCode', label: 'Kode' },
+    { key: 'employeeCode', label: 'NIK' },
     { key: 'fullName', label: 'Nama' },
-    { key: 'email', label: 'Email' },
     { key: 'position', label: 'Posisi' },
     { key: 'gender', label: 'Gender' },
     { key: 'employmentStatus', label: 'Status' },
@@ -138,23 +154,25 @@
 </svelte:head>
 
 <div class="space-y-6">
-  <div class="flex items-center justify-between">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
     <div>
       <h1 class="text-2xl font-bold text-gray-900">Karyawan</h1>
       <p class="text-gray-600">Kelola data karyawan</p>
     </div>
-    <div class="flex gap-2">
-      <Button variant="secondary" onclick={() => showImportModal = true}>
-        <svg class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-        </svg>
-        Import CSV
-      </Button>
-      <Button onclick={openCreate}>+ Tambah Karyawan</Button>
+    <div class="flex flex-wrap gap-2">
+      {#if $isSuperAdmin}
+        <Button variant="secondary" onclick={() => showImportModal = true} size="sm">
+          <svg class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+          </svg>
+          Import CSV
+        </Button>
+        <Button onclick={openCreate} size="sm">+ Tambah</Button>
+      {/if}
     </div>
   </div>
 
-  <!-- Filters -->
+  <!-- Search & Filter -->
   <Card>
     <div class="flex flex-wrap gap-4 items-end">
       <div class="flex-1 min-w-[200px]">
@@ -164,40 +182,20 @@
           onblur={handleSearch}
         />
       </div>
-      <div class="w-48">
-        <select
-          class="block w-full rounded-lg border border-gray-300 px-4 py-2 text-base focus:outline-none focus:ring-2 focus:ring-primary-500"
-          bind:value={filterStatus}
-        >
-          <option value="">Semua Status</option>
-          <option value="active">Aktif</option>
-          <option value="inactive">Nonaktif</option>
-        </select>
-      </div>
-      {#if !$isAdmin}
-        <div class="w-48">
-          <select
-            class="block w-full rounded-lg border border-gray-300 px-4 py-2 text-base focus:outline-none focus:ring-2 focus:ring-primary-500"
-            bind:value={filterBranch}
-          >
-            <option value="">Semua Cabang</option>
-            {#each $branchStore.items as branch}
-              <option value={branch.id}>{branch.name}</option>
-            {/each}
-          </select>
-        </div>
-      {/if}
       <Button onclick={handleSearch}>
         <svg class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
         </svg>
         Cari
       </Button>
-      <Button variant="secondary" onclick={resetFilter}>
+      <Button variant="secondary" onclick={() => showFilterModal = true}>
         <svg class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
         </svg>
-        Reset
+        Filter
+        {#if Object.keys(activeFilters).length > 0}
+          <span class="ml-1 bg-primary-500 text-white text-xs rounded-full px-1.5 py-0.5">{Object.keys(activeFilters).length}</span>
+        {/if}
       </Button>
     </div>
   </Card>
@@ -228,10 +226,9 @@
                 <tr class="hover:bg-gray-50">
                   <td class="px-6 py-4 text-sm font-mono text-gray-900">{emp.employeeCode}</td>
                   <td class="px-6 py-4 text-sm text-gray-900">{emp.fullName}</td>
-                  <td class="px-6 py-4 text-sm text-gray-900">{emp.email}</td>
                   <td class="px-6 py-4 text-sm text-gray-900">{emp.position}</td>
                   <td class="px-6 py-4 text-sm text-gray-900">{emp.gender === 'male' ? 'Laki-laki' : 'Perempuan'}</td>
-                  <td class="px-6 py-4 text-sm text-gray-900 capitalize">{emp.employmentStatus}</td>
+                  <td class="px-6 py-4 text-sm text-gray-900 uppercase">{emp.employmentStatus}</td>
                   <td class="px-6 py-4">
                     <StatusBadge status={emp.isActive ? 'active' : 'inactive'} />
                   </td>
@@ -260,9 +257,9 @@
 <Modal open={showModal} title={editingEmployee ? 'Edit Karyawan' : 'Tambah Karyawan'} size="lg" onClose={() => showModal = false}>
   <form onsubmit={handleSubmit} class="space-y-4">
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-      <Input label="Kode Karyawan" bind:value={form.employeeCode} required disabled={!!editingEmployee} placeholder="ABC123" />
+      <Input label="NIK Karyawan" bind:value={form.employeeCode} required disabled={!!editingEmployee} placeholder="1234567890" />
       <Input label="Nama Lengkap" bind:value={form.fullName} required />
-      <Input label="Email" type="email" bind:value={form.email} required />
+      <Input label="Alamat" bind:value={form.address} required />
       <Input label="Telepon" bind:value={form.phone} required />
       <div>
         <label class="block text-sm font-medium text-gray-700 mb-1">Gender</label>
@@ -275,9 +272,10 @@
       <div>
         <label class="block text-sm font-medium text-gray-700 mb-1">Status Karyawan</label>
         <select class="block w-full rounded-lg border border-gray-300 px-4 py-2" bind:value={form.employmentStatus}>
-          <option value="permanent">Permanent</option>
-          <option value="contract">Contract</option>
-          <option value="internship">Internship</option>
+          <option value="pkwtt">PKWTT</option>
+          <option value="pkwt">PKWT</option>
+          <option value="trainee">Trainee</option>
+          <option value="parttime">Part Time</option>
         </select>
       </div>
       <Input label="Tanggal Masuk" type="date" bind:value={form.joinDate} required />
@@ -320,4 +318,13 @@
     return result;
   }}
   onClose={() => showImportModal = false}
+/>
+
+<FilterModal
+  bind:open={showFilterModal}
+  title="Filter Karyawan"
+  filters={filterConfig}
+  onApply={handleApplyFilter}
+  onReset={handleResetFilter}
+  onClose={() => showFilterModal = false}
 />

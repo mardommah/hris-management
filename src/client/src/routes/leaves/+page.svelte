@@ -9,6 +9,7 @@
   import Spinner from '$lib/components/ui/Spinner.svelte';
   import StatusBadge from '$lib/components/ui/StatusBadge.svelte';
   import Modal from '$lib/components/ui/Modal.svelte';
+  import FilterModal from '$lib/components/ui/FilterModal.svelte';
   import Input from '$lib/components/ui/Input.svelte';
   import Pagination from '$lib/components/ui/Pagination.svelte';
   import type { LeaveRequest, LeaveStatus } from '$lib/services/leave.service';
@@ -18,14 +19,21 @@
   let showDetailModal = $state(false);
   let showRejectModal = $state(false);
   let showCreateModal = $state(false);
+  let showFilterModal = $state(false);
   let selectedLeave = $state<LeaveRequest | null>(null);
   let filterStatus = $state('');
   let rejectReason = $state('');
   let approveNotes = $state('');
   let submitting = $state(false);
   let search = $state('');
-  let filterStartDate = $state('');
-  let filterEndDate = $state('');
+  let activeFilters = $state<Record<string, any>>({});
+  let employeeSearch = $state('');
+  let showEmployeeDropdown = $state(false);
+
+  let filterConfig = $derived([
+    { key: 'startDate', label: 'Dari Tanggal', type: 'date' as const },
+    { key: 'endDate', label: 'Sampai Tanggal', type: 'date' as const },
+  ]);
 
   let leaveForm = $state({
     employeeId: '',
@@ -36,6 +44,15 @@
   let selectedEmployee = $state<any>(null);
   let todayStr = $state(new Date().toISOString().split('T')[0]);
 
+  let filteredEmployees = $derived(
+    employeeSearch
+      ? $employeeStore.items.filter(e => 
+          e.fullName.toLowerCase().includes(employeeSearch.toLowerCase()) ||
+          e.employeeCode.toLowerCase().includes(employeeSearch.toLowerCase())
+        )
+      : $employeeStore.items
+  );
+
   onMount(() => {
     leaveStore.load();
     employeeStore.load({ limit: 100 });
@@ -45,8 +62,7 @@
     filterStatus = status;
     leaveStore.setFilters({
       search,
-      startDate: filterStartDate || undefined,
-      endDate: filterEndDate || undefined,
+      ...activeFilters,
       status: status as LeaveStatus || undefined,
     });
   }
@@ -54,22 +70,28 @@
   function handleSearch() {
     leaveStore.setFilters({
       search,
-      startDate: filterStartDate || undefined,
-      endDate: filterEndDate || undefined,
+      ...activeFilters,
       status: filterStatus as LeaveStatus || undefined,
     });
   }
 
-  function resetFilter() {
-    search = '';
-    filterStartDate = '';
-    filterEndDate = '';
-    filterStatus = '';
+  function handleApplyFilter(values: Record<string, any>) {
+    activeFilters = {
+      startDate: values.startDate || undefined,
+      endDate: values.endDate || undefined,
+    };
     leaveStore.setFilters({
-      search: undefined,
-      startDate: undefined,
-      endDate: undefined,
-      status: undefined,
+      search,
+      ...activeFilters,
+      status: filterStatus as LeaveStatus || undefined,
+    });
+  }
+
+  function handleResetFilter() {
+    activeFilters = {};
+    leaveStore.setFilters({
+      search: search || undefined,
+      status: filterStatus as LeaveStatus || undefined,
     });
   }
 
@@ -86,7 +108,16 @@
       reason: '',
     };
     selectedEmployee = null;
+    employeeSearch = '';
+    showEmployeeDropdown = false;
     showCreateModal = true;
+  }
+
+  function selectEmployee(emp: any) {
+    leaveForm.employeeId = emp.id;
+    selectedEmployee = emp;
+    employeeSearch = emp.fullName;
+    showEmployeeDropdown = false;
   }
 
   function handleEmployeeChange() {
@@ -182,12 +213,12 @@
 </svelte:head>
 
 <div class="space-y-6">
-  <div class="flex items-center justify-between">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
     <div>
       <h1 class="text-2xl font-bold text-gray-900">Cuti</h1>
       <p class="text-gray-600">Kelola pengajuan cuti karyawan</p>
     </div>
-    <Button onclick={openCreateModal}>
+    <Button onclick={openCreateModal} size="sm">
       <svg class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
       </svg>
@@ -210,7 +241,7 @@
     {/each}
   </div>
 
-  <!-- Search & Date Range Filter -->
+  <!-- Search & Filter -->
   <Card>
     <div class="flex flex-wrap gap-4 items-end">
       <div class="flex-1 min-w-[200px]">
@@ -220,33 +251,20 @@
           onblur={handleSearch}
         />
       </div>
-      <div class="w-48">
-        <label class="block text-sm font-medium text-gray-700 mb-1">Dari Tanggal</label>
-        <input
-          type="date"
-          class="block w-full rounded-lg border border-gray-300 px-4 py-2 text-base focus:outline-none focus:ring-2 focus:ring-primary-500"
-          bind:value={filterStartDate}
-        />
-      </div>
-      <div class="w-48">
-        <label class="block text-sm font-medium text-gray-700 mb-1">Sampai Tanggal</label>
-        <input
-          type="date"
-          class="block w-full rounded-lg border border-gray-300 px-4 py-2 text-base focus:outline-none focus:ring-2 focus:ring-primary-500"
-          bind:value={filterEndDate}
-        />
-      </div>
       <Button onclick={handleSearch}>
         <svg class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
         </svg>
         Cari
       </Button>
-      <Button variant="secondary" onclick={resetFilter}>
+      <Button variant="secondary" onclick={() => showFilterModal = true}>
         <svg class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
         </svg>
-        Reset
+        Filter
+        {#if Object.keys(activeFilters).length > 0}
+          <span class="ml-1 bg-primary-500 text-white text-xs rounded-full px-1.5 py-0.5">{Object.keys(activeFilters).length}</span>
+        {/if}
       </Button>
     </div>
   </Card>
@@ -388,17 +406,32 @@
   <form onsubmit={handleSubmitLeave} class="space-y-4">
     <div>
       <label class="block text-sm font-medium text-gray-700 mb-1">Karyawan *</label>
-      <select
-        class="block w-full rounded-lg border border-gray-300 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary-500"
-        bind:value={leaveForm.employeeId}
-        onchange={handleEmployeeChange}
-        required
-      >
-        <option value="">Pilih Karyawan</option>
-        {#each $employeeStore.items as emp}
-          <option value={emp.id}>{emp.fullName} - {emp.position}</option>
-        {/each}
-      </select>
+      <div class="relative">
+        <input
+          type="text"
+          class="block w-full rounded-lg border border-gray-300 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary-500"
+          placeholder="Ketik nama atau NIK karyawan..."
+          bind:value={employeeSearch}
+          onfocus={() => showEmployeeDropdown = true}
+          oninput={() => showEmployeeDropdown = true}
+          required={!selectedEmployee}
+        />
+        {#if showEmployeeDropdown && filteredEmployees.length > 0}
+          <div class="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+            {#each filteredEmployees as emp}
+              <button
+                type="button"
+                class="w-full px-4 py-2 text-left hover:bg-gray-100 {leaveForm.employeeId === emp.id ? 'bg-primary-50' : ''}"
+                onclick={() => selectEmployee(emp)}
+              >
+                <div class="font-medium">{emp.fullName}</div>
+                <div class="text-sm text-gray-500">{emp.employeeCode} - {emp.position}</div>
+              </button>
+            {/each}
+          </div>
+        {/if}
+      </div>
+      <input type="hidden" bind:value={leaveForm.employeeId} required />
     </div>
 
     {#if selectedEmployee}
@@ -455,3 +488,12 @@
     </div>
   </form>
 </Modal>
+
+<FilterModal
+  bind:open={showFilterModal}
+  title="Filter Cuti"
+  filters={filterConfig}
+  onApply={handleApplyFilter}
+  onReset={handleResetFilter}
+  onClose={() => showFilterModal = false}
+/>

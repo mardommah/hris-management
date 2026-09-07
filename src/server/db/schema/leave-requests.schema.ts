@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, index } from 'drizzle-orm/sqlite-core';
 import { relations } from 'drizzle-orm';
 import { employees } from './employees.schema';
 import { branches } from './branches.schema';
@@ -26,14 +26,10 @@ export const leaveRequests = sqliteTable('leave_requests', {
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
   updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
 }, (table) => ({
-  employeeIdIdx: uniqueIndex('leave_requests_employee_id_idx').on(table.employeeId),
-  branchIdIdx: uniqueIndex('leave_requests_branch_id_idx').on(table.branchId),
-  statusIdx: uniqueIndex('leave_requests_status_idx').on(table.status),
-  datesIdx: uniqueIndex('leave_requests_dates_idx').on(table.startDate, table.endDate),
-  submittedAtIdx: uniqueIndex('leave_requests_submitted_at_idx').on(table.submittedAt),
-  employeeIdStatusIdx: uniqueIndex('leave_requests_employee_id_status_idx').on(table.employeeId, table.status),
-  branchIdStatusIdx: uniqueIndex('leave_requests_branch_id_status_idx').on(table.branchId, table.status),
-  startDateStatusIdx: uniqueIndex('leave_requests_start_date_status_idx').on(table.startDate, table.status),
+  employeeIdIdx: index('leave_requests_employee_id_idx').on(table.employeeId),
+  branchIdIdx: index('leave_requests_branch_id_idx').on(table.branchId),
+  statusIdx: index('leave_requests_status_idx').on(table.status),
+  submittedAtIdx: index('leave_requests_submitted_at_idx').on(table.submittedAt),
 }));
 
 // Leave request relations
