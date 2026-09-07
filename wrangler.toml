@@ -1,12 +1,6 @@
 name = "neohris"
-main = "src/server/index.ts"
 compatibility_date = "2024-01-01"
-
-[env.production]
-vars = { APP_ENV = "production" }
-
-[env.development]
-vars = { APP_ENV = "development" }
+pages_build_output_dir = "dist"
 
 [[d1_databases]]
 binding = "DB"
@@ -14,14 +8,6 @@ database_name = "neohris-db"
 database_id = "2f05be00-1d6e-4fe3-82a1-cb293dc53fd7"
 migrations_dir = "src/server/db/migrations"
 
-[[r2_buckets]]
-binding = "STORAGE"
-bucket_name = "neohris-files"
-
 [vars]
-NODE_ENV = "development"
+NODE_ENV = "production"
 JWT_SECRET = "neohris-dev-jwt-secret-2026"
-
-[dev]
-ip = "localhost"
-port = 8787

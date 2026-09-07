@@ -7,8 +7,8 @@ const config = {
   
   kit: {
     adapter: adapter({
-      pages: 'dist',
-      assets: 'dist',
+      pages: '../../dist',
+      assets: '../../dist',
       fallback: 'index.html',
       precompress: false,
       strict: true
