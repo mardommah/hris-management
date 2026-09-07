@@ -41,7 +41,7 @@ coverage/
 # Database
 *.db
 *.sqlite
-migrations/
+src/server/db/migrations/meta
 
 # Logs
 logs/
