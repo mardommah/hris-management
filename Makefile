@@ -1,7 +1,7 @@
 # NeoHRIS Makefile
 # Build, deploy, and management commands
 
-.PHONY: help install dev build deploy test clean db-migrate db-seed lint format
+.PHONY: help install dev run build deploy deploy-pages deploy-db deploy-full test test-unit test-integration test-e2e clean db-generate db-migrate db-seed db-studio lint format db-dump
 
 # Default target
 help:
@@ -9,7 +9,8 @@ help:
 	@echo ""
 	@echo "Development:"
 	@echo "  make install          Install dependencies"
-	@echo "  make dev              Start development server"
+	@echo "  make run              Start local server with remote Cloudflare D1 (recommended)"
+	@echo "  make dev              Start local server with local DB simulation"
 	@echo "  make build            Build for production"
 	@echo ""
 	@echo "Database:"
@@ -17,11 +18,12 @@ help:
 	@echo "  make db-migrate       Run migrations"
 	@echo "  make db-studio        Open Drizzle Studio"
 	@echo "  make db-seed          Seed database"
+	@echo "  make db-dump          Dump remote D1 database to JSON"
 	@echo ""
 	@echo "Deployment:"
-	@echo "  make deploy           Deploy to Cloudflare"
-	@echo "  make deploy-db        Deploy database only"
-	@echo "  make deploy-full      Build + Deploy + Migrate"
+	@echo "  make deploy           Build client + deploy to Cloudflare Pages"
+	@echo "  make deploy-db        Run migrations on remote DB (requires approval)"
+	@echo "  make deploy-full      Migrate + deploy Pages (requires approval)"
 	@echo ""
 	@echo "Testing:"
 	@echo "  make test             Run all tests"
@@ -43,7 +45,12 @@ install:
 	cd src/client && bun install
 
 dev:
-	@echo "Starting development server..."
+	@echo "Starting development server (local simulation)..."
+	bun run dev
+
+run:
+	@echo "Starting local server with remote Cloudflare D1..."
+	bun run build:server
 	bun run dev
 
 build:
@@ -63,21 +70,29 @@ db-studio:
 	@echo "Opening Drizzle Studio..."
 	bun run db:studio
 
+db-dump:
+	@echo "Dumping remote D1 database..."
+	@./scripts/dump-database.sh --remote
+
 db-seed:
 	@echo "Seeding database..."
 	bun run db:seed
 
 # Deployment
 deploy:
-	@echo "Deploying to Cloudflare..."
-	bun run deploy
+	@echo "Deploying to Cloudflare Pages..."
+	bun run build:client
+	export $$(grep -v '^#' .env | xargs) && bun x wrangler pages deploy dist --project-name=neohris --branch=main
 
 deploy-db:
-	@echo "Deploying database only..."
-	wrangler d1 migrations apply neohris-db
+	@echo "⚠️  Running database migrations on REMOTE — requires explicit approval"
+	@echo "Checking pending migrations..."
+	@export $$(grep -v '^#' .env | xargs) && bun x wrangler d1 migrations list neohris-db --remote
+	@read -p "Apply pending migrations to REMOTE DB? [y/N] " confirm && [ "$$confirm" = "y" ] || (echo "Aborted." && exit 1)
+	export $$(grep -v '^#' .env | xargs) && bun x wrangler d1 migrations apply neohris-db --remote
 
-deploy-full: build deploy db-migrate
-	@echo "Full deployment completed!"
+deploy-full: deploy deploy-db
+	@echo "✅ Full deployment completed!"
 
 # Testing
 test:

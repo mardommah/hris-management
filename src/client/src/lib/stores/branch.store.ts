@@ -17,7 +17,7 @@ function createBranchStore() {
     items: [],
     total: 0,
     page: 1,
-    limit: 20,
+    limit: 10,
     totalPages: 0,
     loading: false,
     error: null,
@@ -30,14 +30,14 @@ function createBranchStore() {
     async load(filters?: BranchFilter) {
       update(s => ({ ...s, loading: true, error: null }));
       try {
-        const currentFilters = filters || getFilters();
+        const currentFilters = { limit: 10, ...filters, ...getFilters() };
         const response = await branchService.getAll(currentFilters);
         update(s => ({
           ...s,
           items: response.data || [],
           total: response.pagination?.total || 0,
           page: response.pagination?.page || 1,
-          limit: response.pagination?.limit || 20,
+          limit: response.pagination?.limit || 10,
           totalPages: response.pagination?.totalPages || 0,
           loading: false,
         }));
@@ -64,6 +64,18 @@ function createBranchStore() {
       return response;
     },
 
+    async importCsv(file: File) {
+      update(s => ({ ...s, loading: true, error: null }));
+      try {
+        const response = await branchService.importCsv(file);
+        await this.load();
+        return response;
+      } catch (e: any) {
+        update(s => ({ ...s, loading: false, error: e.message || 'Gagal import data cabang' }));
+        throw e;
+      }
+    },
+
     setPage(page: number) {
       update(s => ({ ...s, filters: { ...s.filters, page } }));
       this.load();
@@ -79,7 +91,7 @@ function createBranchStore() {
         items: [],
         total: 0,
         page: 1,
-        limit: 20,
+        limit: 10,
         totalPages: 0,
         loading: false,
         error: null,
@@ -90,7 +102,7 @@ function createBranchStore() {
 
   function getFilters(): BranchFilter {
     let filters: BranchFilter = {};
-    const unsub = subscribe(s => { filters = s.filters; });
+    const unsub = subscribe(s => { filters = { ...s.filters, limit: s.limit }; });
     unsub();
     return filters;
   }

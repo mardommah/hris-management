@@ -320,4 +320,107 @@ branchRoutes.delete('/:id', async (c) => {
   }
 });
 
+// POST /branches/import - Import branches from CSV
+branchRoutes.post('/import', async (c) => {
+  try {
+    const db: Database = (c as any).get('db') || createDatabase(c.env.DB);
+    const payload = (c as any).get('jwtPayload');
+    const formData = await c.req.formData();
+    const file = formData.get('file') as File;
+
+    if (!file) {
+      return c.json({
+        success: false,
+        error: 'File tidak ditemukan',
+        statusCode: HTTP_STATUS.BAD_REQUEST,
+      }, HTTP_STATUS.BAD_REQUEST as any);
+    }
+
+    const text = await file.text();
+    const lines = text.split('\n').filter((l) => l.trim());
+
+    if (lines.length < 2) {
+      return c.json({
+        success: false,
+        error: 'File kosong atau format tidak valid',
+        statusCode: HTTP_STATUS.BAD_REQUEST,
+      }, HTTP_STATUS.BAD_REQUEST as any);
+    }
+
+    const headers = lines[0].split(',').map((h) => h.trim().toLowerCase());
+    const requiredHeaders = ['name', 'code', 'address', 'phone'];
+
+    for (const required of requiredHeaders) {
+      if (!headers.includes(required)) {
+        return c.json({
+          success: false,
+          error: `Header tidak ditemukan: ${required}`,
+          statusCode: HTTP_STATUS.BAD_REQUEST,
+        }, HTTP_STATUS.BAD_REQUEST as any);
+      }
+    }
+
+    const errors: any[] = [];
+    let imported = 0;
+
+    for (let i = 1; i < lines.length; i++) {
+      try {
+        const values = lines[i].split(',').map((v) => v.trim());
+        const row: Record<string, string> = {};
+        headers.forEach((h, idx) => {
+          row[h] = values[idx] || '';
+        });
+
+        if (!row.name || !row.code) {
+          errors.push({ row: i + 1, error: 'Nama dan kode wajib diisi' });
+          continue;
+        }
+
+        const [existing] = await db
+          .select({ id: branches.id })
+          .from(branches)
+          .where(eq(branches.code, row.code))
+          .limit(1);
+
+        if (existing) {
+          errors.push({ row: i + 1, error: `Kode branch ${row.code} sudah ada` });
+          continue;
+        }
+
+        const id = crypto.randomUUID();
+        const now = new Date();
+
+        await db.insert(branches).values({
+          id,
+          name: row.name,
+          code: row.code,
+          address: row.address || '',
+          phone: row.phone || '',
+          isActive: true,
+          createdBy: payload.sub,
+          createdAt: now,
+          updatedAt: now,
+        });
+
+        imported++;
+      } catch (e: any) {
+        errors.push({ row: i + 1, error: e.message || 'Gagal import baris' });
+      }
+    }
+
+    return c.json({
+      success: true,
+      message: `Import selesai: ${imported} berhasil, ${errors.length} gagal`,
+      data: { imported, errors },
+    });
+  } catch (error) {
+    console.error('Import branches error:', error);
+    return c.json({
+      success: false,
+      error: 'Internal server error',
+      statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
+    }, HTTP_STATUS.INTERNAL_SERVER_ERROR as any);
+  }
+});
+
 export { branchRoutes };

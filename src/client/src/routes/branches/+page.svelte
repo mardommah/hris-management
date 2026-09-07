@@ -1,5 +1,7 @@
 <script lang="ts">
   import { branchStore } from '$lib/stores/branch.store';
+  import { toast } from '$lib/stores/toast.store';
+  import { isAdmin } from '$lib/stores/auth.store';
   import Card from '$lib/components/ui/Card.svelte';
   import Button from '$lib/components/ui/Button.svelte';
   import Input from '$lib/components/ui/Input.svelte';
@@ -7,10 +9,13 @@
   import StatusBadge from '$lib/components/ui/StatusBadge.svelte';
   import Modal from '$lib/components/ui/Modal.svelte';
   import Pagination from '$lib/components/ui/Pagination.svelte';
+  import CsvImportModal from '$lib/components/ui/CsvImportModal.svelte';
   import type { Branch } from '$lib/services/branch.service';
   import { onMount } from 'svelte';
+  import { goto } from '$app/navigation';
 
   let showModal = $state(false);
+  let showImportModal = $state(false);
   let editingBranch = $state<Branch | null>(null);
   let search = $state('');
 
@@ -22,6 +27,10 @@
   });
 
   onMount(() => {
+    if ($isAdmin) {
+      goto('/dashboard', { replaceState: true });
+      return;
+    }
     branchStore.load();
   });
 
@@ -47,23 +56,35 @@
     try {
       if (editingBranch) {
         await branchStore.update(editingBranch.id, form);
+        toast.success('Cabang berhasil diupdate');
       } else {
         await branchStore.create(form);
+        toast.success('Cabang berhasil dibuat');
       }
       showModal = false;
     } catch (err: any) {
-      alert(err.message || 'Gagal menyimpan data cabang');
+      toast.error(err.message || 'Gagal menyimpan data cabang');
     }
   }
 
   async function handleDelete(id: string) {
     if (confirm('Yakin ingin menghapus cabang ini?')) {
-      await branchStore.remove(id);
+      try {
+        await branchStore.remove(id);
+        toast.success('Cabang berhasil dihapus');
+      } catch (err: any) {
+        toast.error(err.message || 'Gagal menghapus cabang');
+      }
     }
   }
 
   function handleSearch() {
     branchStore.setFilters({ search });
+  }
+
+  function resetFilter() {
+    search = '';
+    branchStore.setFilters({ search: undefined });
   }
 
   let headers = [
@@ -86,7 +107,15 @@
       <h1 class="text-2xl font-bold text-gray-900">Cabang</h1>
       <p class="text-gray-600">Kelola data cabang</p>
     </div>
-    <Button onclick={openCreate}>+ Tambah Cabang</Button>
+    <div class="flex gap-2">
+      <Button variant="secondary" onclick={() => showImportModal = true}>
+        <svg class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+        </svg>
+        Import CSV
+      </Button>
+      <Button onclick={openCreate}>+ Tambah Cabang</Button>
+    </div>
   </div>
 
   <!-- Filters -->
@@ -99,6 +128,18 @@
           onblur={handleSearch}
         />
       </div>
+      <Button onclick={handleSearch}>
+        <svg class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+        </svg>
+        Cari
+      </Button>
+      <Button variant="secondary" onclick={resetFilter}>
+        <svg class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+        </svg>
+        Reset
+      </Button>
     </div>
   </Card>
 
@@ -166,3 +207,20 @@
     </div>
   </form>
 </Modal>
+
+<CsvImportModal
+  open={showImportModal}
+  title="Import Data Cabang"
+  requiredHeaders={['name', 'code', 'address', 'phone']}
+  templateHeaders={['name', 'code', 'address', 'phone']}
+  templateFileName="template-cabang.csv"
+  onImport={async (file) => {
+    const response = await branchStore.importCsv(file);
+    const result = response.data || { imported: 0, errors: [] };
+    if (result.imported > 0) {
+      toast.success(`${result.imported} cabang berhasil diimport`);
+    }
+    return result;
+  }}
+  onClose={() => showImportModal = false}
+/>

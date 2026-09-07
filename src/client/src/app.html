@@ -32,7 +32,7 @@
     %sveltekit.head%
   </head>
   <body class="bg-gray-50" data-sveltekit-preload-data="hover">
-    <div class="min-h-screen flex flex-col">
+    <div id="app">
       <noscript>
         <div class="bg-red-50 border-l-4 border-red-400 p-4 mb-4">
           <div class="flex">
@@ -49,16 +49,8 @@
           </div>
         </div>
       </noscript>
-      
-      <div class="flex-grow">
-        %sveltekit.body%
-      </div>
-      
-      <footer class="bg-white border-t border-gray-200 py-6 mt-8">
-            <div class="text-sm text-gray-600">
-              <p>&copy; 2026 NeoHRIS. All rights reserved.</p>
-            </div>
-      </footer>
+
+      %sveltekit.body%
     </div>
   </body>
 </html>

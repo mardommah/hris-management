@@ -59,4 +59,8 @@ export const branchService = {
   async getActive(): Promise<ApiResponse<Branch[]>> {
     return api.get('/branches', { isActive: true, limit: 100 });
   },
+
+  async importCsv(file: File): Promise<ApiResponse<{ imported: number; errors: any[] }>> {
+    return api.upload('/branches/import', file, { fieldName: 'file' });
+  },
 };

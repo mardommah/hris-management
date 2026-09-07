@@ -234,6 +234,7 @@ leaveRoutes.get('/:id', async (c) => {
 leaveRoutes.post('/', async (c) => {
   try {
     const db: Database = (c as any).get('db') || createDatabase(c.env.DB);
+    const payload = (c as any).get('jwtPayload');
     const body = await c.req.json();
     const { employeeId, startDate, endDate, reason } = body;
 
@@ -259,8 +260,28 @@ leaveRoutes.post('/', async (c) => {
       }, HTTP_STATUS.NOT_FOUND as any);
     }
 
+    // Admin can only create leaves for employees in their own branch
+    if (payload.role === 'admin' && payload.branchId && employee.branchId !== payload.branchId) {
+      return c.json({
+        success: false,
+        error: 'Admin hanya dapat membuat pengajuan cuti untuk karyawan di cabang sendiri',
+        statusCode: HTTP_STATUS.FORBIDDEN,
+      }, HTTP_STATUS.FORBIDDEN as any);
+    }
+
     const start = new Date(startDate);
     const end = new Date(endDate);
+
+    // Validate start date is not in the past
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    if (start < today) {
+      return c.json({
+        success: false,
+        error: 'Tanggal mulai tidak boleh di masa lalu',
+        statusCode: HTTP_STATUS.BAD_REQUEST,
+      }, HTTP_STATUS.BAD_REQUEST as any);
+    }
 
     if (end < start) {
       return c.json({
@@ -345,7 +366,7 @@ leaveRoutes.post('/', async (c) => {
       id: crypto.randomUUID(),
       leaveRequestId: id,
       status: 'submitted',
-      changedBy: employeeId,
+      changedBy: payload.sub,
       notes: 'Pengajuan cuti dibuat',
       createdAt: now,
     });
@@ -406,6 +427,15 @@ leaveRoutes.put('/:id/approve', async (c) => {
         error: 'Hanya pengajuan cuti pending yang bisa disetujui',
         statusCode: HTTP_STATUS.BAD_REQUEST,
       }, HTTP_STATUS.BAD_REQUEST as any);
+    }
+
+    // Admin can only approve leaves in their own branch
+    if (payload.role === 'admin' && payload.branchId && leave.branchId !== payload.branchId) {
+      return c.json({
+        success: false,
+        error: 'Admin hanya dapat menyetujui pengajuan cuti di cabang sendiri',
+        statusCode: HTTP_STATUS.FORBIDDEN,
+      }, HTTP_STATUS.FORBIDDEN as any);
     }
 
     const now = new Date();
@@ -482,6 +512,15 @@ leaveRoutes.put('/:id/reject', async (c) => {
         error: 'Hanya pengajuan cuti pending yang bisa ditolak',
         statusCode: HTTP_STATUS.BAD_REQUEST,
       }, HTTP_STATUS.BAD_REQUEST as any);
+    }
+
+    // Admin can only reject leaves in their own branch
+    if (payload.role === 'admin' && payload.branchId && leave.branchId !== payload.branchId) {
+      return c.json({
+        success: false,
+        error: 'Admin hanya dapat menolak pengajuan cuti di cabang sendiri',
+        statusCode: HTTP_STATUS.FORBIDDEN,
+      }, HTTP_STATUS.FORBIDDEN as any);
     }
 
     const now = new Date();

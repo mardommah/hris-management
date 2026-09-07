@@ -1,5 +1,9 @@
 <script lang="ts">
   import { leaveStore } from '$lib/stores/leave.store';
+  import { employeeStore } from '$lib/stores/employee.store';
+  import { isSuperAdmin } from '$lib/stores/auth.store';
+  import { leaveService } from '$lib/services/leave.service';
+  import { toast } from '$lib/stores/toast.store';
   import Card from '$lib/components/ui/Card.svelte';
   import Button from '$lib/components/ui/Button.svelte';
   import Spinner from '$lib/components/ui/Spinner.svelte';
@@ -13,18 +17,60 @@
   let showModal = $state(false);
   let showDetailModal = $state(false);
   let showRejectModal = $state(false);
+  let showCreateModal = $state(false);
   let selectedLeave = $state<LeaveRequest | null>(null);
   let filterStatus = $state('');
   let rejectReason = $state('');
   let approveNotes = $state('');
+  let submitting = $state(false);
+  let search = $state('');
+  let filterStartDate = $state('');
+  let filterEndDate = $state('');
+
+  let leaveForm = $state({
+    employeeId: '',
+    startDate: '',
+    endDate: '',
+    reason: '',
+  });
+  let selectedEmployee = $state<any>(null);
+  let todayStr = $state(new Date().toISOString().split('T')[0]);
 
   onMount(() => {
     leaveStore.load();
+    employeeStore.load({ limit: 100 });
   });
 
   function handleFilter(status: string) {
     filterStatus = status;
-    leaveStore.setStatus(status as LeaveStatus || undefined);
+    leaveStore.setFilters({
+      search,
+      startDate: filterStartDate || undefined,
+      endDate: filterEndDate || undefined,
+      status: status as LeaveStatus || undefined,
+    });
+  }
+
+  function handleSearch() {
+    leaveStore.setFilters({
+      search,
+      startDate: filterStartDate || undefined,
+      endDate: filterEndDate || undefined,
+      status: filterStatus as LeaveStatus || undefined,
+    });
+  }
+
+  function resetFilter() {
+    search = '';
+    filterStartDate = '';
+    filterEndDate = '';
+    filterStatus = '';
+    leaveStore.setFilters({
+      search: undefined,
+      startDate: undefined,
+      endDate: undefined,
+      status: undefined,
+    });
   }
 
   function viewDetail(leave: LeaveRequest) {
@@ -32,11 +78,63 @@
     showDetailModal = true;
   }
 
+  function openCreateModal() {
+    leaveForm = {
+      employeeId: '',
+      startDate: '',
+      endDate: '',
+      reason: '',
+    };
+    selectedEmployee = null;
+    showCreateModal = true;
+  }
+
+  function handleEmployeeChange() {
+    const emp = $employeeStore.items.find(e => e.id === leaveForm.employeeId);
+    selectedEmployee = emp || null;
+  }
+
+  function getLeaveRemaining(): number {
+    if (!selectedEmployee) return 0;
+    return selectedEmployee.leaveQuota - selectedEmployee.leaveUsed;
+  }
+
+  function getLeaveDays(): number {
+    if (!leaveForm.startDate || !leaveForm.endDate) return 0;
+    const start = new Date(leaveForm.startDate);
+    const end = new Date(leaveForm.endDate);
+    if (end < start) return 0;
+    const diffTime = Math.abs(end.getTime() - start.getTime());
+    return Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
+  }
+
+  async function handleSubmitLeave(e: Event) {
+    e.preventDefault();
+    if (submitting) return;
+    
+    submitting = true;
+    try {
+      await leaveService.create(leaveForm);
+      toast.success('Pengajuan cuti berhasil dibuat');
+      showCreateModal = false;
+      await leaveStore.load();
+    } catch (e: any) {
+      toast.error(e.message || 'Gagal membuat pengajuan cuti');
+    } finally {
+      submitting = false;
+    }
+  }
+
   async function handleApprove(id: string) {
     if (confirm('Yakin ingin menyetujui cuti ini?')) {
-      await leaveStore.approve(id, approveNotes);
-      showDetailModal = false;
-      approveNotes = '';
+      try {
+        await leaveStore.approve(id, approveNotes);
+        toast.success('Cuti berhasil disetujui');
+        showDetailModal = false;
+        approveNotes = '';
+      } catch (e: any) {
+        toast.error(e.message || 'Gagal menyetujui cuti');
+      }
     }
   }
 
@@ -48,16 +146,26 @@
 
   async function handleReject() {
     if (!selectedLeave || !rejectReason) return;
-    await leaveStore.reject(selectedLeave.id, rejectReason);
-    showRejectModal = false;
-    showDetailModal = false;
-    rejectReason = '';
+    try {
+      await leaveStore.reject(selectedLeave.id, rejectReason);
+      toast.success('Cuti berhasil ditolak');
+      showRejectModal = false;
+      showDetailModal = false;
+      rejectReason = '';
+    } catch (e: any) {
+      toast.error(e.message || 'Gagal menolak cuti');
+    }
   }
 
   async function handleCancel(id: string) {
     if (confirm('Yakin ingin membatalkan cuti ini?')) {
-      await leaveStore.cancel(id);
-      showDetailModal = false;
+      try {
+        await leaveStore.cancel(id);
+        toast.success('Cuti berhasil dibatalkan');
+        showDetailModal = false;
+      } catch (e: any) {
+        toast.error(e.message || 'Gagal membatalkan cuti');
+      }
     }
   }
 
@@ -74,9 +182,17 @@
 </svelte:head>
 
 <div class="space-y-6">
-  <div>
-    <h1 class="text-2xl font-bold text-gray-900">Cuti</h1>
-    <p class="text-gray-600">Kelola pengajuan cuti karyawan</p>
+  <div class="flex items-center justify-between">
+    <div>
+      <h1 class="text-2xl font-bold text-gray-900">Cuti</h1>
+      <p class="text-gray-600">Kelola pengajuan cuti karyawan</p>
+    </div>
+    <Button onclick={openCreateModal}>
+      <svg class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+      </svg>
+      Ajukan Cuti
+    </Button>
   </div>
 
   <!-- Status Filter Tabs -->
@@ -93,6 +209,47 @@
       </button>
     {/each}
   </div>
+
+  <!-- Search & Date Range Filter -->
+  <Card>
+    <div class="flex flex-wrap gap-4 items-end">
+      <div class="flex-1 min-w-[200px]">
+        <Input
+          placeholder="Cari nama karyawan..."
+          bind:value={search}
+          onblur={handleSearch}
+        />
+      </div>
+      <div class="w-48">
+        <label class="block text-sm font-medium text-gray-700 mb-1">Dari Tanggal</label>
+        <input
+          type="date"
+          class="block w-full rounded-lg border border-gray-300 px-4 py-2 text-base focus:outline-none focus:ring-2 focus:ring-primary-500"
+          bind:value={filterStartDate}
+        />
+      </div>
+      <div class="w-48">
+        <label class="block text-sm font-medium text-gray-700 mb-1">Sampai Tanggal</label>
+        <input
+          type="date"
+          class="block w-full rounded-lg border border-gray-300 px-4 py-2 text-base focus:outline-none focus:ring-2 focus:ring-primary-500"
+          bind:value={filterEndDate}
+        />
+      </div>
+      <Button onclick={handleSearch}>
+        <svg class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+        </svg>
+        Cari
+      </Button>
+      <Button variant="secondary" onclick={resetFilter}>
+        <svg class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+        </svg>
+        Reset
+      </Button>
+    </div>
+  </Card>
 
   <!-- Table -->
   <Card>
@@ -130,7 +287,7 @@
                   <td class="px-6 py-4"><StatusBadge status={leave.status} /></td>
                   <td class="px-6 py-4 text-sm space-x-2">
                     <button class="text-blue-600 hover:text-blue-800" onclick={() => viewDetail(leave)}>Detail</button>
-                    {#if leave.status === 'pending'}
+                    {#if leave.status === 'pending' && $isSuperAdmin}
                       <button class="text-green-600 hover:text-green-800" onclick={() => handleApprove(leave.id)}>Setuju</button>
                       <button class="text-red-600 hover:text-red-800" onclick={() => openRejectModal(leave)}>Tolak</button>
                     {/if}
@@ -193,7 +350,7 @@
         </div>
       {/if}
 
-      {#if selectedLeave.status === 'pending'}
+      {#if selectedLeave.status === 'pending' && $isSuperAdmin}
         <div class="pt-4 border-t space-y-3">
           <Input label="Catatan (opsional)" bind:value={approveNotes} placeholder="Catatan persetujuan..." />
           <div class="flex justify-end gap-3">
@@ -224,4 +381,77 @@
       <Button variant="danger" onclick={handleReject} disabled={!rejectReason}>Tolak</Button>
     </div>
   </div>
+</Modal>
+
+<!-- Create Leave Modal -->
+<Modal open={showCreateModal} title="Ajukan Pengajuan Cuti" onClose={() => showCreateModal = false}>
+  <form onsubmit={handleSubmitLeave} class="space-y-4">
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-1">Karyawan *</label>
+      <select
+        class="block w-full rounded-lg border border-gray-300 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary-500"
+        bind:value={leaveForm.employeeId}
+        onchange={handleEmployeeChange}
+        required
+      >
+        <option value="">Pilih Karyawan</option>
+        {#each $employeeStore.items as emp}
+          <option value={emp.id}>{emp.fullName} - {emp.position}</option>
+        {/each}
+      </select>
+    </div>
+
+    {#if selectedEmployee}
+      <div class="bg-gray-50 rounded-lg p-3">
+        <div class="flex justify-between text-sm">
+          <span class="text-gray-600">Kuota Cuti:</span>
+          <span class="font-medium">{selectedEmployee.leaveQuota} hari</span>
+        </div>
+        <div class="flex justify-between text-sm">
+          <span class="text-gray-600">Sudah Digunakan:</span>
+          <span class="font-medium">{selectedEmployee.leaveUsed} hari</span>
+        </div>
+        <div class="flex justify-between text-sm border-t mt-2 pt-2">
+          <span class="text-gray-600 font-medium">Sisa Kuota:</span>
+          <span class="font-bold {getLeaveRemaining() > 0 ? 'text-green-600' : 'text-red-600'}">
+            {getLeaveRemaining()} hari
+          </span>
+        </div>
+      </div>
+    {/if}
+
+    <div class="grid grid-cols-2 gap-4">
+      <Input label="Tanggal Mulai" type="date" bind:value={leaveForm.startDate} min={todayStr} required />
+      <Input label="Tanggal Selesai" type="date" bind:value={leaveForm.endDate} min={leaveForm.startDate || todayStr} required />
+    </div>
+
+    {#if leaveForm.startDate && leaveForm.endDate && getLeaveDays() > 0}
+      <div class="text-sm {getLeaveDays() > getLeaveRemaining() ? 'text-red-600' : 'text-gray-600'}">
+        Durasi: <span class="font-medium">{getLeaveDays()} hari</span>
+        {#if getLeaveDays() > getLeaveRemaining()}
+          <span class="text-red-600">(Melebihi sisa kuota!)</span>
+        {/if}
+      </div>
+    {/if}
+
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-1">Alasan *</label>
+      <textarea
+        class="block w-full rounded-lg border border-gray-300 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary-500"
+        rows="3"
+        bind:value={leaveForm.reason}
+        placeholder="Masukkan alasan pengajuan cuti..."
+        required
+      ></textarea>
+    </div>
+    <div class="flex justify-end gap-3 pt-4 border-t">
+      <Button variant="secondary" type="button" onclick={() => showCreateModal = false}>Batal</Button>
+      <Button
+        type="submit"
+        disabled={submitting || getLeaveDays() > getLeaveRemaining() || getLeaveDays() === 0}
+      >
+        {submitting ? 'Mengirim...' : 'Kirim Pengajuan'}
+      </Button>
+    </div>
+  </form>
 </Modal>

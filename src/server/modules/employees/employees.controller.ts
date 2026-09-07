@@ -193,6 +193,7 @@ employeeRoutes.get('/:id', async (c) => {
 employeeRoutes.post('/', async (c) => {
   try {
     const db: Database = (c as any).get('db') || createDatabase(c.env.DB);
+    const payload = (c as any).get('jwtPayload');
     const body = await c.req.json();
     const {
       branchId, employeeCode, fullName, email, phone,
@@ -206,6 +207,18 @@ employeeRoutes.post('/', async (c) => {
         statusCode: HTTP_STATUS.BAD_REQUEST,
       }, HTTP_STATUS.BAD_REQUEST as any);
     }
+
+    // Admin can only create employees in their own branch
+    if (payload.role === 'admin' && payload.branchId && branchId !== payload.branchId) {
+      return c.json({
+        success: false,
+        error: 'Admin hanya dapat membuat karyawan di cabang sendiri',
+        statusCode: HTTP_STATUS.FORBIDDEN,
+      }, HTTP_STATUS.FORBIDDEN as any);
+    }
+
+    // Admin cannot set leave quota, use default
+    const finalLeaveQuota = payload.role === 'admin' ? 12 : (leaveQuota || 12);
 
     const [existingCode] = await db
       .select({ id: employees.id })
@@ -284,7 +297,7 @@ employeeRoutes.post('/', async (c) => {
         position,
         employmentStatus,
         joinDate: new Date(joinDate).toISOString(),
-        leaveQuota: leaveQuota || 12,
+      leaveQuota: finalLeaveQuota,
         leaveUsed: 0,
         isActive: true,
         createdAt: now.toISOString(),
@@ -305,12 +318,13 @@ employeeRoutes.post('/', async (c) => {
 employeeRoutes.put('/:id', async (c) => {
   try {
     const db: Database = (c as any).get('db') || createDatabase(c.env.DB);
+    const payload = (c as any).get('jwtPayload');
     const id = c.req.param('id');
     const body = await c.req.json();
     const { fullName, phone, position, leaveQuota, isActive } = body;
 
     const [existing] = await db
-      .select({ id: employees.id })
+      .select({ id: employees.id, branchId: employees.branchId })
       .from(employees)
       .where(eq(employees.id, id))
       .limit(1);
@@ -321,6 +335,15 @@ employeeRoutes.put('/:id', async (c) => {
         error: 'Karyawan tidak ditemukan',
         statusCode: HTTP_STATUS.NOT_FOUND,
       }, HTTP_STATUS.NOT_FOUND as any);
+    }
+
+    // Admin can only update employees in their own branch
+    if (payload.role === 'admin' && payload.branchId && existing.branchId !== payload.branchId) {
+      return c.json({
+        success: false,
+        error: 'Admin hanya dapat mengupdate karyawan di cabang sendiri',
+        statusCode: HTTP_STATUS.FORBIDDEN,
+      }, HTTP_STATUS.FORBIDDEN as any);
     }
 
     const updateData: Record<string, any> = { updatedAt: new Date() };
@@ -350,10 +373,11 @@ employeeRoutes.put('/:id', async (c) => {
 employeeRoutes.delete('/:id', async (c) => {
   try {
     const db: Database = (c as any).get('db') || createDatabase(c.env.DB);
+    const payload = (c as any).get('jwtPayload');
     const id = c.req.param('id');
 
     const [existing] = await db
-      .select({ id: employees.id })
+      .select({ id: employees.id, branchId: employees.branchId })
       .from(employees)
       .where(eq(employees.id, id))
       .limit(1);
@@ -364,6 +388,15 @@ employeeRoutes.delete('/:id', async (c) => {
         error: 'Karyawan tidak ditemukan',
         statusCode: HTTP_STATUS.NOT_FOUND,
       }, HTTP_STATUS.NOT_FOUND as any);
+    }
+
+    // Admin can only delete employees in their own branch
+    if (payload.role === 'admin' && payload.branchId && existing.branchId !== payload.branchId) {
+      return c.json({
+        success: false,
+        error: 'Admin hanya dapat menghapus karyawan di cabang sendiri',
+        statusCode: HTTP_STATUS.FORBIDDEN,
+      }, HTTP_STATUS.FORBIDDEN as any);
     }
 
     await db.delete(employees).where(eq(employees.id, id));
@@ -386,6 +419,7 @@ employeeRoutes.delete('/:id', async (c) => {
 employeeRoutes.post('/import', async (c) => {
   try {
     const db: Database = (c as any).get('db') || createDatabase(c.env.DB);
+    const payload = (c as any).get('jwtPayload');
     const formData = await c.req.formData();
     const file = formData.get('file') as File;
 
@@ -441,6 +475,12 @@ employeeRoutes.post('/import', async (c) => {
 
         if (!branch) {
           errors.push({ row: i + 1, error: `Branch dengan kode ${row.branch_code} tidak ditemukan` });
+          continue;
+        }
+
+        // Admin can only import employees to their own branch
+        if (payload.role === 'admin' && payload.branchId && branch.id !== payload.branchId) {
+          errors.push({ row: i + 1, error: 'Admin hanya dapat mengimport karyawan ke cabang sendiri' });
           continue;
         }
 

@@ -1,5 +1,17 @@
 # NeoHRIS - Project Notes
 
+## Critical Rules
+
+- **Local dev uses remote Cloudflare D1** — `wrangler dev` connects to the real remote database, not a local simulation.
+- **NEVER run `db:migrate` or `db:seed` (or any migration/seed command) without explicit user approval.** These commands modify the live remote database and cannot be undone easily.
+- Commands requiring approval before execution:
+  - `bun run db:migrate` / `wrangler d1 migrations apply`
+  - `bun run db:seed` / `npx wrangler d1 execute ... --remote`
+  - Any `wrangler d1 execute` with `--remote` flag
+  - Any destructive SQL (DROP, DELETE without WHERE, TRUNCATE)
+
+---
+
 ## Tech Stack
 - **Runtime:** Bun v1.1.21+
 - **Backend:** Hono (Cloudflare Workers)
@@ -23,3 +35,9 @@
 - **2026-09-06:** Refactored `src/server/index.ts` to use `protectedRoutes` Hono sub-app for all JWT-protected routes.
 - **2026-09-07:** Added sidebar collapse functionality for desktop. Sidebar can now be toggled between expanded (w-64) and collapsed (w-16) states. State persisted in localStorage. Updated `src/client/src/routes/+layout.svelte` and `src/client/src/lib/stores/ui.store.ts`.
 - **2026-09-07:** Created reusable `Pagination.svelte` component at `src/client/src/lib/components/ui/Pagination.svelte` with page number buttons and ellipsis. Applied to branches, employees, and leaves pages. Fixed `getFilters()` bug in all stores (extra `()` call on `subscribe`).
+- **2026-09-07:** Fixed mobile sidebar overlay issue. Added backdrop (`bg-black/50`) when sidebar is open on mobile, click-outside-to-close, Escape key to close, auto-close on navigation. Changed `sidebarOpen` default from `true` to `false` so sidebar starts hidden on mobile. Updated `+layout.svelte` and `ui.store.ts`.
+- **2026-09-07:** Added batch CSV import feature for branches and employees. Created reusable `CsvImportModal.svelte` component with drag-drop, template download, and result display. Backend: added `POST /branches/import` route. Frontend: added `importCsv()` to branch/employee services and stores. Added import buttons to branches and employees pages.
+- **2026-09-07:** Added database dump script at `scripts/dump-database.sh`. Uses `wrangler d1 execute` to export all tables to JSON. Run with `make db-dump` or `./scripts/dump-database.sh --remote`.
+- **2026-09-07:** Added admin management feature (superadmin only). Backend: CRUD routes at `src/server/modules/admins/admins.controller.ts` with superadmin-only middleware. Frontend: `admin.service.ts`, `admin.store.ts`, `/admins` page with create/edit/delete. Sidebar menu shows "Admin" only for superadmin users.
+- **2026-09-07:** Fixed admin page bugs: (1) Query missing role filter — added `role IN ('admin', 'superadmin')` condition. (2) Multi-condition filter broken — only first condition was used; switched to `and()` from drizzle-orm. (3) `StatusBadge` prop mismatch — was passing `active` (boolean) instead of `status` (string).
+- **2026-09-07:** Added toast notification system for all CRUD operations. Created `toast.store.ts` and `Toast.svelte` component. Applied success/error toasts to admin, branch, employee, and leave modules.

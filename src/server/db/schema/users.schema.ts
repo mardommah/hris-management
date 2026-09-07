@@ -20,7 +20,6 @@ export const users = sqliteTable('users', {
   updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
 }, (table) => ({
   emailIdx: uniqueIndex('users_email_idx').on(table.email),
-  branchIdIdx: uniqueIndex('users_branch_id_idx').on(table.branchId),
 }));
 
 // User relations

@@ -6,6 +6,7 @@ import { dashboardRoutes } from './modules/dashboard/dashboard.controller';
 import { branchRoutes } from './modules/branches/branches.controller';
 import { employeeRoutes } from './modules/employees/employees.controller';
 import { leaveRoutes } from './modules/leave/leave.controller';
+import { adminRoutes } from './modules/admins/admins.controller';
 import { errorHandler } from './middleware/error-handler';
 import { rateLimit } from './middleware/rate-limit';
 
@@ -67,6 +68,25 @@ protectedRoutes.route('/api/dashboard', dashboardRoutes);
 protectedRoutes.route('/api/branches', branchRoutes);
 protectedRoutes.route('/api/employees', employeeRoutes);
 protectedRoutes.route('/api/leaves', leaveRoutes);
+
+// Superadmin-only guard
+const superadminGuard = async (c: any, next: any) => {
+  const payload = c.get('jwtPayload');
+  if (payload?.role !== 'superadmin') {
+    return c.json({
+      success: false,
+      error: 'Forbidden - Superadmin access required',
+      statusCode: 403,
+    }, 403);
+  }
+  await next();
+};
+
+protectedRoutes.use('/api/admins', superadminGuard);
+protectedRoutes.use('/api/admins/*', superadminGuard);
+protectedRoutes.use('/api/branches', superadminGuard);
+protectedRoutes.use('/api/branches/*', superadminGuard);
+protectedRoutes.route('/api/admins', adminRoutes);
 
 app.route('/', protectedRoutes);
 

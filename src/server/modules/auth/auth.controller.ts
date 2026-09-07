@@ -1,3 +1,4 @@
+import { verifyPassword, hashPassword } from '../../utils/crypto.utils';
 import { Hono } from 'hono';
 import { jwt } from 'hono/jwt';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
@@ -65,8 +66,7 @@ authRoutes.post('/login', async (c) => {
       }, HTTP_STATUS.FORBIDDEN as any);
     }
 
-    const bcrypt = await import('bcryptjs');
-    const isValid = await bcrypt.compare(password, user.passwordHash);
+    const isValid = await verifyPassword(password, user.passwordHash);
     if (!isValid) {
       return c.json({
         success: false,
@@ -287,6 +287,86 @@ authRoutes.post('/refresh', async (c) => {
     });
   } catch (error) {
     console.error('Refresh error:', error);
+    return c.json({
+      success: false,
+      error: 'Internal server error',
+    }, HTTP_STATUS.INTERNAL_SERVER_ERROR as any);
+  }
+});
+
+authRoutes.post('/change-password', async (c) => {
+  try {
+    const token = getCookie(c, 'auth_token');
+    if (!token) {
+      return c.json({
+        success: false,
+        error: 'Unauthorized',
+        statusCode: HTTP_STATUS.UNAUTHORIZED,
+      }, HTTP_STATUS.UNAUTHORIZED as any);
+    }
+
+    const { verify } = await import('hono/jwt');
+    const payload = await verify(token, c.env.JWT_SECRET, 'HS256');
+    if (!payload || !payload.sub) {
+      return c.json({
+        success: false,
+        error: 'Token tidak valid',
+        statusCode: HTTP_STATUS.UNAUTHORIZED,
+      }, HTTP_STATUS.UNAUTHORIZED as any);
+    }
+
+    const body = await c.req.json();
+    const { currentPassword, newPassword } = body;
+
+    if (!currentPassword || !newPassword) {
+      return c.json({
+        success: false,
+        error: 'Semua field wajib diisi',
+        statusCode: HTTP_STATUS.BAD_REQUEST,
+      }, HTTP_STATUS.BAD_REQUEST as any);
+    }
+
+    if (newPassword.length < 6) {
+      return c.json({
+        success: false,
+        error: 'Password baru minimal 6 karakter',
+        statusCode: HTTP_STATUS.BAD_REQUEST,
+      }, HTTP_STATUS.BAD_REQUEST as any);
+    }
+
+    const db = createDatabase(c.env.DB);
+    const [user] = await db
+      .select({ id: users.id, passwordHash: users.passwordHash })
+      .from(users)
+      .where(eq(users.id, payload.sub as string))
+      .limit(1);
+
+    if (!user) {
+      return c.json({
+        success: false,
+        error: 'User tidak ditemukan',
+        statusCode: HTTP_STATUS.NOT_FOUND,
+      }, HTTP_STATUS.NOT_FOUND as any);
+    }
+
+    const isValid = await verifyPassword(currentPassword, user.passwordHash);
+    if (!isValid) {
+      return c.json({
+        success: false,
+        error: 'Password saat ini salah',
+        statusCode: HTTP_STATUS.BAD_REQUEST,
+      }, HTTP_STATUS.BAD_REQUEST as any);
+    }
+
+    const newHash = await hashPassword(newPassword);
+    await db.update(users).set({ passwordHash: newHash }).where(eq(users.id, user.id));
+
+    return c.json({
+      success: true,
+      message: 'Password berhasil diubah',
+    });
+  } catch (error) {
+    console.error('Change password error:', error);
     return c.json({
       success: false,
       error: 'Internal server error',

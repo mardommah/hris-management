@@ -17,7 +17,7 @@ function createLeaveStore() {
     items: [],
     total: 0,
     page: 1,
-    limit: 20,
+    limit: 10,
     totalPages: 0,
     loading: false,
     error: null,
@@ -30,14 +30,14 @@ function createLeaveStore() {
     async load(filters?: LeaveFilter) {
       update(s => ({ ...s, loading: true, error: null }));
       try {
-        const currentFilters = filters || getFilters();
+        const currentFilters = { limit: 10, ...filters, ...getFilters() };
         const response = await leaveService.getAll(currentFilters);
         update(s => ({
           ...s,
           items: response.data || [],
           total: response.pagination?.total || 0,
           page: response.pagination?.page || 1,
-          limit: response.pagination?.limit || 20,
+          limit: response.pagination?.limit || 10,
           totalPages: response.pagination?.totalPages || 0,
           loading: false,
         }));
@@ -84,7 +84,7 @@ function createLeaveStore() {
         items: [],
         total: 0,
         page: 1,
-        limit: 20,
+        limit: 10,
         totalPages: 0,
         loading: false,
         error: null,
@@ -95,7 +95,7 @@ function createLeaveStore() {
 
   function getFilters(): LeaveFilter {
     let filters: LeaveFilter = {};
-    const unsub = subscribe(s => { filters = s.filters; });
+    const unsub = subscribe(s => { filters = { ...s.filters, limit: s.limit }; });
     unsub();
     return filters;
   }

@@ -177,14 +177,6 @@
       </Card>
       <Card>
         <div class="text-center">
-          <p class="text-3xl font-bold text-green-600">
-            {adminData.employeesSummary.reduce((acc, e) => acc + (e.status === 'approved' ? 1 : 0), 0) || 0}
-          </p>
-          <p class="text-sm text-gray-600 mt-1">Cuti Disetujui</p>
-        </div>
-      </Card>
-      <Card>
-        <div class="text-center">
           <p class="text-3xl font-bold text-yellow-600">
             {adminData.recentLeaves.filter(l => l.status === 'pending').length}
           </p>
@@ -193,10 +185,18 @@
       </Card>
       <Card>
         <div class="text-center">
-          <p class="text-3xl font-bold text-blue-600">
-            {adminData.employeesSummary.reduce((acc, e) => acc + e.leaveRemaining, 0)}
+          <p class="text-3xl font-bold text-green-600">
+            {adminData.employeesSummary.reduce((acc, e) => acc + e.approved, 0)}
           </p>
-          <p class="text-sm text-gray-600 mt-1">Sisa Kuota Cuti</p>
+          <p class="text-sm text-gray-600 mt-1">Cuti Disetujui</p>
+        </div>
+      </Card>
+      <Card>
+        <div class="text-center">
+          <p class="text-3xl font-bold text-red-600">
+            {adminData.employeesSummary.reduce((acc, e) => acc + e.rejected, 0)}
+          </p>
+          <p class="text-sm text-gray-600 mt-1">Cuti Ditolak</p>
         </div>
       </Card>
     </div>

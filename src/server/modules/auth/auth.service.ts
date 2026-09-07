@@ -1,4 +1,4 @@
-import bcrypt from 'bcryptjs';
+import { hashPassword, verifyPassword } from '@/server/utils/crypto.utils';
 import { getDatabase, schema } from '@/server/db';
 import { AuthUser } from '@/shared/types';
 import { ERROR_MESSAGES } from '@/shared/constants';
@@ -65,7 +65,7 @@ export class AuthService {
       }
       
       // Verify password
-      const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
+      const isPasswordValid = await verifyPassword(password, user.passwordHash);
       
       if (!isPasswordValid) {
         return {
@@ -129,18 +129,17 @@ export class AuthService {
   }
   
   /**
-   * Hash password using bcrypt
+   * Hash password using PBKDF2 (Web Crypto API)
    */
   async hashPassword(password: string): Promise<string> {
-    const salt = await bcrypt.genSalt(10);
-    return bcrypt.hash(password, salt);
+    return hashPassword(password);
   }
   
   /**
    * Verify if password matches hash
    */
   async verifyPassword(password: string, hash: string): Promise<boolean> {
-    return bcrypt.compare(password, hash);
+    return verifyPassword(password, hash);
   }
   
   /**

@@ -1,6 +1,8 @@
 <script lang="ts">
   import { employeeStore } from '$lib/stores/employee.store';
   import { branchStore } from '$lib/stores/branch.store';
+  import { toast } from '$lib/stores/toast.store';
+  import { isAdmin, userBranchId } from '$lib/stores/auth.store';
   import Card from '$lib/components/ui/Card.svelte';
   import Button from '$lib/components/ui/Button.svelte';
   import Input from '$lib/components/ui/Input.svelte';
@@ -8,10 +10,12 @@
   import StatusBadge from '$lib/components/ui/StatusBadge.svelte';
   import Modal from '$lib/components/ui/Modal.svelte';
   import Pagination from '$lib/components/ui/Pagination.svelte';
+  import CsvImportModal from '$lib/components/ui/CsvImportModal.svelte';
   import type { Employee } from '$lib/services/employee.service';
   import { onMount } from 'svelte';
 
   let showModal = $state(false);
+  let showImportModal = $state(false);
   let editingEmployee = $state<Employee | null>(null);
   let search = $state('');
   let filterStatus = $state('');
@@ -32,13 +36,15 @@
 
   onMount(() => {
     employeeStore.load();
-    branchStore.load({ limit: 100 });
+    if (!$isAdmin) {
+      branchStore.load({ limit: 100 });
+    }
   });
 
   function openCreate() {
     editingEmployee = null;
     form = {
-      branchId: '',
+      branchId: $isAdmin && $userBranchId ? $userBranchId : '',
       employeeCode: '',
       fullName: '',
       email: '',
@@ -74,18 +80,25 @@
     try {
       if (editingEmployee) {
         await employeeStore.update(editingEmployee.id, form);
+        toast.success('Karyawan berhasil diupdate');
       } else {
         await employeeStore.create(form);
+        toast.success('Karyawan berhasil dibuat');
       }
       showModal = false;
     } catch (err: any) {
-      alert(err.message || 'Gagal menyimpan data');
+      toast.error(err.message || 'Gagal menyimpan data');
     }
   }
 
   async function handleDelete(id: string) {
     if (confirm('Yakin ingin menghapus karyawan ini?')) {
-      await employeeStore.remove(id);
+      try {
+        await employeeStore.remove(id);
+        toast.success('Karyawan berhasil dihapus');
+      } catch (err: any) {
+        toast.error(err.message || 'Gagal menghapus karyawan');
+      }
     }
   }
 
@@ -94,6 +107,17 @@
       search,
       isActive: filterStatus === '' ? undefined : filterStatus === 'active',
       branchId: filterBranch || undefined,
+    });
+  }
+
+  function resetFilter() {
+    search = '';
+    filterStatus = '';
+    filterBranch = '';
+    employeeStore.setFilters({
+      search: undefined,
+      isActive: undefined,
+      branchId: undefined,
     });
   }
 
@@ -119,7 +143,15 @@
       <h1 class="text-2xl font-bold text-gray-900">Karyawan</h1>
       <p class="text-gray-600">Kelola data karyawan</p>
     </div>
-    <Button onclick={openCreate}>+ Tambah Karyawan</Button>
+    <div class="flex gap-2">
+      <Button variant="secondary" onclick={() => showImportModal = true}>
+        <svg class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+        </svg>
+        Import CSV
+      </Button>
+      <Button onclick={openCreate}>+ Tambah Karyawan</Button>
+    </div>
   </div>
 
   <!-- Filters -->
@@ -136,25 +168,37 @@
         <select
           class="block w-full rounded-lg border border-gray-300 px-4 py-2 text-base focus:outline-none focus:ring-2 focus:ring-primary-500"
           bind:value={filterStatus}
-          onchange={handleSearch}
         >
           <option value="">Semua Status</option>
           <option value="active">Aktif</option>
           <option value="inactive">Nonaktif</option>
         </select>
       </div>
-      <div class="w-48">
-        <select
-          class="block w-full rounded-lg border border-gray-300 px-4 py-2 text-base focus:outline-none focus:ring-2 focus:ring-primary-500"
-          bind:value={filterBranch}
-          onchange={handleSearch}
-        >
-          <option value="">Semua Cabang</option>
-          {#each $branchStore.items as branch}
-            <option value={branch.id}>{branch.name}</option>
-          {/each}
-        </select>
-      </div>
+      {#if !$isAdmin}
+        <div class="w-48">
+          <select
+            class="block w-full rounded-lg border border-gray-300 px-4 py-2 text-base focus:outline-none focus:ring-2 focus:ring-primary-500"
+            bind:value={filterBranch}
+          >
+            <option value="">Semua Cabang</option>
+            {#each $branchStore.items as branch}
+              <option value={branch.id}>{branch.name}</option>
+            {/each}
+          </select>
+        </div>
+      {/if}
+      <Button onclick={handleSearch}>
+        <svg class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+        </svg>
+        Cari
+      </Button>
+      <Button variant="secondary" onclick={resetFilter}>
+        <svg class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+        </svg>
+        Reset
+      </Button>
     </div>
   </Card>
 
@@ -237,16 +281,22 @@
         </select>
       </div>
       <Input label="Tanggal Masuk" type="date" bind:value={form.joinDate} required />
-      <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1">Cabang</label>
-        <select class="block w-full rounded-lg border border-gray-300 px-4 py-2" bind:value={form.branchId} required>
-          <option value="">Pilih Cabang</option>
-          {#each $branchStore.items as branch}
-            <option value={branch.id}>{branch.name}</option>
-          {/each}
-        </select>
-      </div>
-      <Input label="Kuota Cuti" type="number" bind:value={form.leaveQuota} required />
+      {#if $isAdmin}
+        <input type="hidden" bind:value={form.branchId} />
+      {:else}
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Cabang</label>
+          <select class="block w-full rounded-lg border border-gray-300 px-4 py-2" bind:value={form.branchId} required>
+            <option value="">Pilih Cabang</option>
+            {#each $branchStore.items as branch}
+              <option value={branch.id}>{branch.name}</option>
+            {/each}
+          </select>
+        </div>
+      {/if}
+      {#if !$isAdmin}
+        <Input label="Kuota Cuti" type="number" bind:value={form.leaveQuota} required />
+      {/if}
     </div>
     <div class="flex justify-end gap-3 pt-4 border-t">
       <Button variant="secondary" onclick={() => showModal = false}>Batal</Button>
@@ -254,3 +304,20 @@
     </div>
   </form>
 </Modal>
+
+<CsvImportModal
+  open={showImportModal}
+  title="Import Data Karyawan"
+  requiredHeaders={['employee_code', 'full_name', 'email', 'phone', 'gender', 'position', 'employment_status', 'join_date', 'branch_code']}
+  templateHeaders={['employee_code', 'full_name', 'email', 'phone', 'gender', 'position', 'employment_status', 'join_date', 'branch_code']}
+  templateFileName="template-karyawan.csv"
+  onImport={async (file) => {
+    const response = await employeeStore.importCsv(file);
+    const result = response.data || { imported: 0, errors: [] };
+    if (result.imported > 0) {
+      toast.success(`${result.imported} karyawan berhasil diimport`);
+    }
+    return result;
+  }}
+  onClose={() => showImportModal = false}
+/>

@@ -18,7 +18,7 @@ function persistedWritable<T>(key: string, initial: T) {
   return store;
 }
 
-export const sidebarOpen = writable(true);
+export const sidebarOpen = writable(false);
 export const sidebarCollapsed = persistedWritable('sidebar-collapsed', false);
 export const currentPage = writable('dashboard');
 

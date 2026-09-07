@@ -17,7 +17,7 @@ function createEmployeeStore() {
     items: [],
     total: 0,
     page: 1,
-    limit: 20,
+    limit: 10,
     totalPages: 0,
     loading: false,
     error: null,
@@ -31,7 +31,7 @@ function createEmployeeStore() {
       update(s => ({ ...s, loading: true, error: null }));
       console.log('[EmployeeStore] Loading employees with filters:', filters);
       try {
-        const currentFilters = filters || getFilters();
+        const currentFilters = { limit: 10, ...filters, ...getFilters() };
         console.log('[EmployeeStore] Current filters:', currentFilters);
         const response = await employeeService.getAll(currentFilters);
         console.log('[EmployeeStore] Response:', response);
@@ -40,7 +40,7 @@ function createEmployeeStore() {
           items: response.data || [],
           total: response.pagination?.total || 0,
           page: response.pagination?.page || 1,
-          limit: response.pagination?.limit || 20,
+          limit: response.pagination?.limit || 10,
           totalPages: response.pagination?.totalPages || 0,
           loading: false,
         }));
@@ -69,6 +69,18 @@ function createEmployeeStore() {
       return response;
     },
 
+    async importCsv(file: File) {
+      update(s => ({ ...s, loading: true, error: null }));
+      try {
+        const response = await employeeService.importCsv(file);
+        await this.load();
+        return response;
+      } catch (e: any) {
+        update(s => ({ ...s, loading: false, error: e.message || 'Gagal import data karyawan' }));
+        throw e;
+      }
+    },
+
     setPage(page: number) {
       update(s => ({ ...s, filters: { ...s.filters, page } }));
       this.load();
@@ -84,7 +96,7 @@ function createEmployeeStore() {
         items: [],
         total: 0,
         page: 1,
-        limit: 20,
+        limit: 10,
         totalPages: 0,
         loading: false,
         error: null,
@@ -95,7 +107,7 @@ function createEmployeeStore() {
 
   function getFilters(): EmployeeFilter {
     let filters: EmployeeFilter = {};
-    const unsub = subscribe(s => { filters = s.filters; });
+    const unsub = subscribe(s => { filters = { ...s.filters, limit: s.limit }; });
     unsub();
     return filters;
   }
