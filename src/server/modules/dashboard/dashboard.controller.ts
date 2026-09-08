@@ -31,6 +31,15 @@ dashboardRoutes.use('*', async (c, next) => {
 
 dashboardRoutes.get('/superadmin', async (c) => {
   try {
+    const payload = (c as any).get('jwtPayload');
+    if (payload.role !== 'superadmin') {
+      return c.json({
+        success: false,
+        error: 'Forbidden - Superadmin access required',
+        statusCode: HTTP_STATUS.FORBIDDEN,
+      }, HTTP_STATUS.FORBIDDEN as any);
+    }
+
     const db: Database = (c as any).get('db') || createDatabase(c.env.DB);
 
     // Total employees
@@ -175,27 +184,31 @@ dashboardRoutes.get('/admin', async (c) => {
       .from(employees)
       .where(eq(employees.branchId, branchId));
 
-    // Leave status counts per employee
-    const employeesSummary = await Promise.all(
-      branchEmployees.map(async (emp) => {
-        const [leaveStats] = await db
-          .select({
-            approved: count(sql`CASE WHEN ${leaveRequests.status} = 'approved' THEN 1 END`),
-            rejected: count(sql`CASE WHEN ${leaveRequests.status} = 'rejected' THEN 1 END`),
-            pending: count(sql`CASE WHEN ${leaveRequests.status} = 'pending' THEN 1 END`),
-          })
-          .from(leaveRequests)
-          .where(eq(leaveRequests.employeeId, emp.employeeId));
-
-        return {
-          ...emp,
-          leaveRemaining: emp.leaveQuota - emp.leaveUsed,
-          approved: leaveStats?.approved || 0,
-          rejected: leaveStats?.rejected || 0,
-          pending: leaveStats?.pending || 0,
-        };
+    // Batch leave stats for all employees in branch (single query)
+    const employeeIds = branchEmployees.map(e => e.employeeId);
+    const allLeaveStats = employeeIds.length > 0 ? await db
+      .select({
+        employeeId: leaveRequests.employeeId,
+        approved: count(sql`CASE WHEN ${leaveRequests.status} = 'approved' THEN 1 END`),
+        rejected: count(sql`CASE WHEN ${leaveRequests.status} = 'rejected' THEN 1 END`),
+        pending: count(sql`CASE WHEN ${leaveRequests.status} = 'pending' THEN 1 END`),
       })
-    );
+      .from(leaveRequests)
+      .where(sql`${leaveRequests.employeeId} IN ${employeeIds}`)
+      .groupBy(leaveRequests.employeeId) : [];
+
+    const leaveStatsMap = new Map(allLeaveStats.map(s => [s.employeeId, s]));
+
+    const employeesSummary = branchEmployees.map((emp) => {
+      const leaveStats = leaveStatsMap.get(emp.employeeId);
+      return {
+        ...emp,
+        leaveRemaining: emp.leaveQuota - emp.leaveUsed,
+        approved: leaveStats?.approved || 0,
+        rejected: leaveStats?.rejected || 0,
+        pending: leaveStats?.pending || 0,
+      };
+    });
 
     // Recent leaves for this branch
     const recentLeaves = await db

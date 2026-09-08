@@ -18,7 +18,7 @@
           return;
         }
       } catch (error) {
-        console.error('Failed to refresh user:', error);
+        // silent fail
       }
     }
 

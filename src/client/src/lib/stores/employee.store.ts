@@ -29,12 +29,9 @@ function createEmployeeStore() {
 
     async load(filters?: EmployeeFilter) {
       update(s => ({ ...s, loading: true, error: null }));
-      console.log('[EmployeeStore] Loading employees with filters:', filters);
       try {
         const currentFilters = { limit: 10, ...filters, ...getFilters() };
-        console.log('[EmployeeStore] Current filters:', currentFilters);
         const response = await employeeService.getAll(currentFilters);
-        console.log('[EmployeeStore] Response:', response);
         update(s => ({
           ...s,
           items: response.data || [],
@@ -44,9 +41,7 @@ function createEmployeeStore() {
           totalPages: response.pagination?.totalPages || 0,
           loading: false,
         }));
-        console.log('[EmployeeStore] Loaded', response.data?.length || 0, 'employees');
       } catch (e: any) {
-        console.error('[EmployeeStore] Error loading employees:', e);
         update(s => ({ ...s, loading: false, error: e.message || 'Gagal memuat data karyawan' }));
       }
     },

@@ -97,9 +97,10 @@ authRoutes.post('/login', async (c) => {
       'HS256' // Specify algorithm
     );
 
+    const isProduction = c.env.ENVIRONMENT === 'production';
     setCookie(c, 'auth_token', token, {
       httpOnly: true,
-      secure: false, // Set to false for development (localhost)
+      secure: isProduction,
       sameSite: 'Lax',
       maxAge: 7 * 24 * 60 * 60,
       path: '/',

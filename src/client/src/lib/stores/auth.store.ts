@@ -37,7 +37,6 @@ function createAuthStore() {
           error: null,
         });
       } catch (error) {
-        console.error('Failed to parse saved user:', error);
         clearAuth(set);
       }
     }
@@ -105,7 +104,7 @@ function createAuthStore() {
           credentials: 'include',
         });
       } catch (error) {
-        console.error('Logout request failed:', error);
+        // logout API failed, clear local state anyway
       }
       
       // Clear local state regardless of API response

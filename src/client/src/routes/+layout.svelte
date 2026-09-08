@@ -36,7 +36,6 @@
         goto('/login', { replaceState: true });
       }
     } catch (error) {
-      console.error('Auth verification failed:', error);
       authStore.clear();
       goto('/login', { replaceState: true });
     }

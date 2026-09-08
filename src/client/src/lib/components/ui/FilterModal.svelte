@@ -1,6 +1,16 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import Modal from './Modal.svelte';
   import Button from './Button.svelte';
+
+  interface FilterItem {
+    key: string;
+    label: string;
+    type: 'text' | 'select' | 'date';
+    placeholder?: string;
+    options?: { value: string; label: string }[];
+    value?: any;
+  }
 
   let {
     open = $bindable(false),
@@ -18,24 +28,27 @@
     onClose?: () => void;
   } = $props();
 
-  interface FilterItem {
-    key: string;
-    label: string;
-    type: 'text' | 'select' | 'date';
-    placeholder?: string;
-    options?: { value: string; label: string }[];
-    value?: any;
+  function buildInitialValues() {
+    const values: Record<string, any> = {};
+    filters.forEach(f => {
+      values[f.key] = f.value ?? '';
+    });
+    return values;
   }
 
-  let filterValues = $state<Record<string, any>>({});
+  let filterValues = $state<Record<string, any>>(buildInitialValues());
 
+  // Saat modal dibuka, reset filterValues ke nilai awal.
+  // Gunakan untrack saat menulis state agar tidak memicu loop.
+  let prevOpen = false;
   $effect(() => {
-    if (open) {
-      filterValues = {};
-      filters.forEach(f => {
-        filterValues[f.key] = f.value ?? (f.type === 'select' ? '' : '');
-      });
-    }
+    const isOpen = open; // baca reactive dependency
+    untrack(() => {
+      if (isOpen && !prevOpen) {
+        filterValues = buildInitialValues();
+      }
+      prevOpen = isOpen;
+    });
   });
 
   function handleClose() {
@@ -44,17 +57,15 @@
   }
 
   function handleApply() {
-    onApply(filterValues);
+    const values = { ...filterValues };
     handleClose();
+    onApply(values);
   }
 
   function handleReset() {
-    filterValues = {};
-    filters.forEach(f => {
-      filterValues[f.key] = f.type === 'select' ? '' : '';
-    });
-    onReset();
+    filterValues = buildInitialValues();
     handleClose();
+    onReset();
   }
 </script>
 

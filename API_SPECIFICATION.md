@@ -1,20 +1,49 @@
 # NeoHRIS - API Specification
 
-## 🌐 Base URL
+## Base URL
 
 ```
 Development: http://localhost:3000
 Production: https://neohris.your-domain.workers.dev
 ```
 
-## 🔐 Authentication
+## Tech Stack
+
+- **Runtime:** Bun v1.1.21+
+- **Backend:** Hono (Cloudflare Workers)
+- **Frontend:** SvelteKit (Svelte 5, runes mode)
+- **Database:** Cloudflare D1 (SQLite) via Drizzle ORM
+- **Storage:** Cloudflare R2
+- **Auth:** JWT (cookie-based) + bcryptjs
+
+## Authentication
 
 All protected endpoints require JWT token in cookie:
 ```
 Cookie: auth_token=<jwt_token>
 ```
 
-## 📋 API Endpoints
+JWT payload contains: `{ sub, email, role, branchId }`
+
+## Role-Based Access
+
+### SuperAdmin Access
+- All endpoints
+- Cross-branch operations
+- User/admin management
+- CSV import (employees)
+- Employee create/delete
+
+### Admin Access
+- Own branch data only
+- Employee view (own branch)
+- Leave submission/approve/reject (own branch)
+- Dashboard (own branch)
+- **Cannot:** create employees, import CSV, manage admins
+
+---
+
+## API Endpoints
 
 ### 1. Authentication
 
@@ -38,10 +67,7 @@ Login user and get JWT token
       "id": "uuid",
       "email": "admin@example.com",
       "role": "admin",
-      "branch": {
-        "id": "uuid",
-        "name": "Jakarta Branch"
-      }
+      "branchId": "uuid"
     },
     "token": "jwt_token"
   }
@@ -55,7 +81,7 @@ Login user and get JWT token
 ---
 
 #### POST /api/auth/logout
-Logout current user
+Logout current user (clears cookie)
 
 **Response (200):**
 ```json
@@ -68,7 +94,7 @@ Logout current user
 ---
 
 #### GET /api/auth/me
-Get current user info
+Get current user info from JWT
 
 **Response (200):**
 ```json
@@ -78,10 +104,8 @@ Get current user info
     "id": "uuid",
     "email": "admin@example.com",
     "role": "admin",
-    "branch": {
-      "id": "uuid",
-      "name": "Jakarta Branch"
-    }
+    "branchId": "uuid",
+    "isActive": true
   }
 }
 ```
@@ -112,15 +136,18 @@ Get all branches with pagination
       "phone": "021-12345678",
       "isActive": true,
       "employeeCount": 45,
-      "adminEmail": "admin.jkt@example.com",
-      "createdAt": "2024-01-01T00:00:00Z"
+      "createdBy": "uuid",
+      "createdAt": "2024-01-01T00:00:00Z",
+      "updatedAt": "2024-01-01T00:00:00Z"
     }
   ],
   "pagination": {
     "page": 1,
     "limit": 20,
     "total": 100,
-    "totalPages": 5
+    "totalPages": 5,
+    "hasNext": true,
+    "hasPrev": false
   }
 }
 ```
@@ -177,7 +204,7 @@ Create new branch
 ```
 
 **Errors:**
-- `400`: Validation error
+- `400`: Validation error / input length exceeded
 - `409`: Branch code already exists
 
 ---
@@ -199,18 +226,14 @@ Update branch
 ```json
 {
   "success": true,
-  "message": "Branch updated successfully",
-  "data": {
-    "id": "uuid",
-    "name": "Surabaya Branch Updated"
-  }
+  "message": "Branch updated successfully"
 }
 ```
 
 ---
 
 #### DELETE /api/branches/:id
-Soft delete branch (set inactive)
+Delete branch
 
 **Response (200):**
 ```json
@@ -225,6 +248,37 @@ Soft delete branch (set inactive)
 
 ---
 
+#### POST /api/branches/import
+Import branches from CSV (SuperAdmin only)
+
+**Request:**
+```
+Content-Type: multipart/form-data
+file: branches.csv
+```
+
+**CSV Format:**
+```csv
+name,code,address,phone
+"Jakarta Branch","JKT001","Jl. Sudirman No. 1","021-12345678"
+```
+
+**Response (200):**
+```json
+{
+  "success": true,
+  "message": "Import selesai: 8 berhasil, 2 gagal",
+  "data": {
+    "imported": 8,
+    "errors": [
+      { "row": 3, "error": "Branch dengan kode JKT002 sudah ada" }
+    ]
+  }
+}
+```
+
+---
+
 ### 3. Employees
 
 #### GET /api/employees
@@ -233,10 +287,10 @@ Get employees with filters
 **Query Parameters:**
 - `page` (number, default: 1)
 - `limit` (number, default: 20)
-- `branchId` (uuid, optional - required for admin, optional for superadmin)
-- `search` (string, optional - search by name, email, code)
+- `branchId` (uuid, optional - admin auto-filtered to own branch)
+- `search` (string, optional - search by name, code, email/address)
 - `gender` (male|female, optional)
-- `employmentStatus` (permanent|contract|internship, optional)
+- `employmentStatus` (pkwtt|pkwt|trainee|parttime, optional)
 - `isActive` (boolean, optional)
 
 **Response (200):**
@@ -246,32 +300,35 @@ Get employees with filters
   "data": [
     {
       "id": "uuid",
+      "branchId": "uuid",
       "employeeCode": "EMP001",
       "fullName": "John Doe",
-      "email": "john@example.com",
+      "email": "Jl. Sudirman No. 1",
       "phone": "08123456789",
       "gender": "male",
       "position": "Manager",
-      "employmentStatus": "permanent",
-      "branch": {
-        "id": "uuid",
-        "name": "Jakarta Branch"
-      },
-      "joinDate": "2023-01-01",
+      "employmentStatus": "pkwtt",
+      "joinDate": "2023-01-01T00:00:00Z",
       "leaveQuota": 12,
       "leaveUsed": 3,
-      "leaveRemaining": 9,
-      "isActive": true
+      "isActive": true,
+      "createdAt": "2024-01-01T00:00:00Z",
+      "updatedAt": "2024-01-01T00:00:00Z",
+      "branchName": "Jakarta Branch"
     }
   ],
   "pagination": {
     "page": 1,
     "limit": 20,
     "total": 150,
-    "totalPages": 8
+    "totalPages": 8,
+    "hasNext": true,
+    "hasPrev": false
   }
 }
 ```
+
+**Note:** Field `email` stores employee address (alamat). This is a legacy column name.
 
 ---
 
@@ -284,31 +341,21 @@ Get employee details
   "success": true,
   "data": {
     "id": "uuid",
+    "branchId": "uuid",
     "employeeCode": "EMP001",
     "fullName": "John Doe",
-    "email": "john@example.com",
+    "email": "Jl. Sudirman No. 1",
     "phone": "08123456789",
     "gender": "male",
     "position": "Manager",
-    "employmentStatus": "permanent",
-    "branch": {
-      "id": "uuid",
-      "name": "Jakarta Branch"
-    },
-    "joinDate": "2023-01-01",
+    "employmentStatus": "pkwtt",
+    "joinDate": "2023-01-01T00:00:00Z",
     "leaveQuota": 12,
     "leaveUsed": 3,
-    "leaveRemaining": 9,
     "isActive": true,
-    "leaveHistory": [
-      {
-        "id": "uuid",
-        "startDate": "2024-01-15",
-        "endDate": "2024-01-17",
-        "totalDays": 3,
-        "status": "approved"
-      }
-    ]
+    "createdAt": "2024-01-01T00:00:00Z",
+    "updatedAt": "2024-01-01T00:00:00Z",
+    "branchName": "Jakarta Branch"
   }
 }
 ```
@@ -316,18 +363,19 @@ Get employee details
 ---
 
 #### POST /api/employees
-Create new employee (Admin only for own branch)
+Create new employee (**SuperAdmin only**)
 
 **Request:**
 ```json
 {
+  "branchId": "uuid",
   "employeeCode": "EMP002",
   "fullName": "Jane Smith",
-  "email": "jane@example.com",
+  "address": "Jl. Melati No. 5",
   "phone": "08198765432",
   "gender": "female",
   "position": "Staff",
-  "employmentStatus": "permanent",
+  "employmentStatus": "pkwtt",
   "joinDate": "2024-01-01",
   "leaveQuota": 12
 }
@@ -337,7 +385,7 @@ Create new employee (Admin only for own branch)
 ```json
 {
   "success": true,
-  "message": "Employee created successfully",
+  "message": "Karyawan berhasil dibuat",
   "data": {
     "id": "uuid",
     "employeeCode": "EMP002",
@@ -347,21 +395,37 @@ Create new employee (Admin only for own branch)
 ```
 
 **Errors:**
-- `400`: Validation error
-- `409`: Employee code or email already exists
+- `400`: Validation error / input length exceeded
+- `403`: Non-superadmin attempted to create
+- `409`: Employee code already exists
 
 ---
 
 #### PUT /api/employees/:id
 Update employee
 
-**Request:**
+**Request (SuperAdmin - all fields):**
+```json
+{
+  "fullName": "Jane Smith Updated",
+  "address": "Jl. Baru No. 10",
+  "phone": "08111111111",
+  "gender": "female",
+  "position": "Senior Staff",
+  "employmentStatus": "pkwt",
+  "joinDate": "2024-06-01",
+  "branchId": "uuid",
+  "leaveQuota": 15,
+  "isActive": true
+}
+```
+
+**Request (Admin - limited fields):**
 ```json
 {
   "fullName": "Jane Smith Updated",
   "phone": "08111111111",
-  "position": "Senior Staff",
-  "leaveQuota": 15
+  "position": "Senior Staff"
 }
 ```
 
@@ -369,36 +433,76 @@ Update employee
 ```json
 {
   "success": true,
-  "message": "Employee updated successfully"
+  "message": "Karyawan berhasil diupdate"
+}
+```
+
+**Errors:**
+- `403`: Non-superadmin cannot update restricted fields
+
+---
+
+#### DELETE /api/employees/:id
+Delete employee
+
+**Response (200):**
+```json
+{
+  "success": true,
+  "message": "Karyawan berhasil dihapus"
 }
 ```
 
 ---
 
-#### DELETE /api/employees/:id
-Soft delete employee
+#### POST /api/employees/import
+Import employees from CSV (**SuperAdmin only**)
+
+**Request:**
+```
+Content-Type: multipart/form-data
+file: employees.csv
+```
+
+**CSV Format:**
+```csv
+employee_code,full_name,email,phone,gender,position,employment_status,join_date,branch_code
+"EMP001","John Doe","Jl. Sudirman No. 1","08123456789","male","Manager","pkwtt","2023-01-01","JKT001"
+```
 
 **Response (200):**
 ```json
 {
   "success": true,
-  "message": "Employee deleted successfully"
+  "message": "Import selesai: 8 berhasil, 2 gagal",
+  "data": {
+    "imported": 8,
+    "errors": [
+      { "row": 3, "error": "Branch dengan kode XYZ tidak ditemukan" },
+      { "row": 5, "error": "Kode karyawan EMP001 sudah ada" }
+    ]
+  }
 }
 ```
+
+**Errors:**
+- `403`: Non-superadmin attempted to import
+- `400`: File not found / file > 5MB / invalid format
 
 ---
 
 ### 4. Leave Requests
 
-#### GET /api/leave
+#### GET /api/leaves
 Get leave requests with filters
 
 **Query Parameters:**
 - `page` (number, default: 1)
 - `limit` (number, default: 20)
-- `branchId` (uuid, optional - superadmin only)
+- `search` (string, optional - search by employee name/code)
+- `status` (pending|approved|rejected|cancelled, optional)
+- `branchId` (uuid, optional - admin auto-filtered to own branch)
 - `employeeId` (uuid, optional)
-- `status` (pending|approved|rejected, optional)
 - `startDate` (date, optional - filter from this date)
 - `endDate` (date, optional - filter to this date)
 - `sortBy` (startDate|submittedAt, default: submittedAt)
@@ -411,39 +515,38 @@ Get leave requests with filters
   "data": [
     {
       "id": "uuid",
-      "employee": {
-        "id": "uuid",
-        "fullName": "John Doe",
-        "position": "Manager",
-        "employeeCode": "EMP001"
-      },
-      "branch": {
-        "id": "uuid",
-        "name": "Jakarta Branch"
-      },
-      "startDate": "2024-01-15",
-      "endDate": "2024-01-17",
+      "employeeId": "uuid",
+      "branchId": "uuid",
+      "startDate": "2024-01-15T00:00:00Z",
+      "endDate": "2024-01-17T00:00:00Z",
       "totalDays": 3,
       "reason": "Family matters",
       "status": "pending",
       "submittedAt": "2024-01-10T10:00:00Z",
       "reviewedAt": null,
       "reviewedBy": null,
-      "rejectionReason": null
+      "rejectionReason": null,
+      "createdAt": "2024-01-10T10:00:00Z",
+      "updatedAt": "2024-01-10T10:00:00Z",
+      "employeeName": "John Doe",
+      "employeePosition": "Manager",
+      "branchName": "Jakarta Branch"
     }
   ],
   "pagination": {
     "page": 1,
     "limit": 20,
     "total": 50,
-    "totalPages": 3
+    "totalPages": 3,
+    "hasNext": true,
+    "hasPrev": false
   }
 }
 ```
 
 ---
 
-#### GET /api/leave/:id
+#### GET /api/leaves/:id
 Get leave request details with history
 
 **Response (200):**
@@ -452,48 +555,36 @@ Get leave request details with history
   "success": true,
   "data": {
     "id": "uuid",
-    "employee": {
-      "id": "uuid",
-      "fullName": "John Doe",
-      "position": "Manager",
-      "leaveQuota": 12,
-      "leaveUsed": 3,
-      "leaveRemaining": 9
-    },
-    "branch": {
-      "id": "uuid",
-      "name": "Jakarta Branch"
-    },
-    "startDate": "2024-01-15",
-    "endDate": "2024-01-17",
+    "employeeId": "uuid",
+    "branchId": "uuid",
+    "startDate": "2024-01-15T00:00:00Z",
+    "endDate": "2024-01-17T00:00:00Z",
     "totalDays": 3,
     "reason": "Family matters",
     "status": "approved",
     "submittedAt": "2024-01-10T10:00:00Z",
     "reviewedAt": "2024-01-11T14:30:00Z",
-    "reviewedBy": {
-      "id": "uuid",
-      "email": "superadmin@example.com"
-    },
+    "reviewedBy": "uuid",
     "rejectionReason": null,
+    "createdAt": "2024-01-10T10:00:00Z",
+    "updatedAt": "2024-01-11T14:30:00Z",
+    "employeeName": "John Doe",
+    "employeePosition": "Manager",
+    "branchName": "Jakarta Branch",
     "history": [
       {
         "id": "uuid",
         "status": "submitted",
-        "changedBy": {
-          "email": "admin@example.com"
-        },
-        "notes": "Leave request submitted",
-        "createdAt": "2024-01-10T10:00:00Z"
+        "notes": "Pengajuan cuti dibuat",
+        "createdAt": "2024-01-10T10:00:00Z",
+        "changedBy": "admin@example.com"
       },
       {
         "id": "uuid",
         "status": "approved",
-        "changedBy": {
-          "email": "superadmin@example.com"
-        },
-        "notes": "Approved",
-        "createdAt": "2024-01-11T14:30:00Z"
+        "notes": "Pengajuan cuti disetujui",
+        "createdAt": "2024-01-11T14:30:00Z",
+        "changedBy": "superadmin@example.com"
       }
     ]
   }
@@ -502,8 +593,8 @@ Get leave request details with history
 
 ---
 
-#### POST /api/leave
-Submit new leave request (Admin only)
+#### POST /api/leaves
+Submit new leave request
 
 **Request:**
 ```json
@@ -519,97 +610,46 @@ Submit new leave request (Admin only)
 ```json
 {
   "success": true,
-  "message": "Leave request submitted successfully",
+  "message": "Pengajuan cuti berhasil dibuat",
   "data": {
     "id": "uuid",
     "employeeId": "uuid",
-    "startDate": "2024-01-20",
-    "endDate": "2024-01-22",
+    "branchId": "uuid",
+    "startDate": "2024-01-20T00:00:00Z",
+    "endDate": "2024-01-22T00:00:00Z",
     "totalDays": 3,
-    "status": "pending"
+    "reason": "Personal leave",
+    "status": "pending",
+    "submittedAt": "2024-01-15T10:00:00Z",
+    "createdAt": "2024-01-15T10:00:00Z",
+    "updatedAt": "2024-01-15T10:00:00Z"
   }
 }
 ```
 
 **Errors:**
 - `400`: Validation errors:
-  - "Cannot submit backdate leave request"
-  - "Insufficient leave quota"
-  - "Employee has pending leave request"
-  - "Leave dates overlap with existing approved leave"
+  - "Semua field wajib diisi"
+  - "Tanggal mulai tidak boleh di masa lalu"
+  - "Tanggal akhir tidak boleh sebelum tanggal mulai"
+  - "Alasan cuti maksimal 1000 karakter"
+- `404`: "Karyawan tidak ditemukan"
+- `409`: 
+  - "Tanggal cuti bertumpuk dengan cuti yang sudah disetujui"
+  - "Karyawan masih memiliki pengajuan cuti yang pending"
+- `422`: "Kuota cuti tidak mencukupi. Sisa kuota: X hari"
+
+**Business Rules:**
+- Employee can only have 1 pending leave at a time
+- Leave dates cannot overlap with approved leaves
+- Leave start date cannot be in the past
+- Leave quota must be sufficient
+- Admin can only create leaves for employees in their own branch
 
 ---
 
-#### POST /api/leave/batch
-Submit multiple leave requests (Admin only)
-
-**Request:**
-```json
-{
-  "requests": [
-    {
-      "employeeId": "uuid1",
-      "startDate": "2024-01-20",
-      "endDate": "2024-01-22",
-      "reason": "Personal leave"
-    },
-    {
-      "employeeId": "uuid2",
-      "startDate": "2024-01-25",
-      "endDate": "2024-01-26",
-      "reason": "Sick leave"
-    }
-  ]
-}
-```
-
-**Response (201):**
-```json
-{
-  "success": true,
-  "message": "Batch submission completed",
-  "data": {
-    "successful": 5,
-    "failed": 1,
-    "errors": [
-      {
-        "employeeId": "uuid3",
-        "error": "Insufficient leave quota"
-      }
-    ]
-  }
-}
-```
-
----
-
-#### PUT /api/leave/:id
-Edit leave request (only if status is rejected)
-
-**Request:**
-```json
-{
-  "startDate": "2024-01-21",
-  "endDate": "2024-01-23",
-  "reason": "Updated reason"
-}
-```
-
-**Response (200):**
-```json
-{
-  "success": true,
-  "message": "Leave request updated successfully"
-}
-```
-
-**Errors:**
-- `400`: "Can only edit rejected leave requests"
-
----
-
-#### POST /api/leave/:id/approve
-Approve leave request (SuperAdmin only)
+#### PUT /api/leaves/:id/approve
+Approve leave request (SuperAdmin or Admin for own branch)
 
 **Request:**
 ```json
@@ -622,17 +662,18 @@ Approve leave request (SuperAdmin only)
 ```json
 {
   "success": true,
-  "message": "Leave request approved successfully"
+  "message": "Pengajuan cuti disetujui"
 }
 ```
 
 **Errors:**
-- `400`: "Leave request already processed"
+- `400`: "Hanya pengajuan cuti pending yang bisa disetujui"
+- `403`: Admin cannot approve leaves outside own branch
 
 ---
 
-#### POST /api/leave/:id/reject
-Reject leave request (SuperAdmin only)
+#### PUT /api/leaves/:id/reject
+Reject leave request (SuperAdmin or Admin for own branch)
 
 **Request:**
 ```json
@@ -645,32 +686,185 @@ Reject leave request (SuperAdmin only)
 ```json
 {
   "success": true,
-  "message": "Leave request rejected successfully"
+  "message": "Pengajuan cuti ditolak"
 }
 ```
 
+**Errors:**
+- `400`: "Alasan penolakan wajib diisi" / "Hanya pengajuan cuti pending yang bisa ditolak"
+- `403`: Admin cannot reject leaves outside own branch
+
 ---
 
-#### POST /api/leave/:id/cancel
-Cancel leave request (Admin only, only pending requests)
+#### PUT /api/leaves/:id/cancel
+Cancel leave request (pending only)
 
 **Response (200):**
 ```json
 {
   "success": true,
-  "message": "Leave request cancelled successfully"
+  "message": "Pengajuan cuti dibatalkan"
 }
 ```
 
 **Errors:**
-- `400`: "Can only cancel pending leave requests"
+- `400`: "Hanya pengajuan cuti pending yang bisa dibatalkan"
 
 ---
 
-### 5. Dashboard
+### 5. Admin Management (SuperAdmin Only)
+
+All admin routes are protected by superadmin guard.
+
+#### GET /api/admins
+Get all admin users (admin + superadmin roles)
+
+**Query Parameters:**
+- `page` (number, default: 1)
+- `limit` (number, default: 10)
+- `search` (string, optional - search by email)
+- `branchId` (uuid, optional)
+- `isActive` (boolean, optional)
+
+**Response (200):**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "uuid",
+      "email": "admin.jkt@example.com",
+      "role": "admin",
+      "branchId": "uuid",
+      "isActive": true,
+      "createdAt": "2024-01-01T00:00:00Z",
+      "updatedAt": "2024-01-01T00:00:00Z",
+      "branchName": "Jakarta Branch"
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 10,
+    "total": 15,
+    "totalPages": 2,
+    "hasNext": true,
+    "hasPrev": false
+  }
+}
+```
+
+---
+
+#### GET /api/admins/:id
+Get single admin
+
+**Response (200):**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "uuid",
+    "email": "admin.jkt@example.com",
+    "role": "admin",
+    "branchId": "uuid",
+    "isActive": true,
+    "createdAt": "2024-01-01T00:00:00Z",
+    "updatedAt": "2024-01-01T00:00:00Z",
+    "branchName": "Jakarta Branch"
+  }
+}
+```
+
+---
+
+#### POST /api/admins
+Create new admin user
+
+**Request:**
+```json
+{
+  "email": "admin.sby@example.com",
+  "password": "SecurePass123!",
+  "role": "admin",
+  "branchId": "uuid"
+}
+```
+
+**Response (201):**
+```json
+{
+  "success": true,
+  "message": "Admin berhasil dibuat",
+  "data": {
+    "id": "uuid",
+    "email": "admin.sby@example.com",
+    "role": "admin",
+    "branchId": "uuid",
+    "isActive": true,
+    "createdAt": "2024-01-01T00:00:00Z",
+    "updatedAt": "2024-01-01T00:00:00Z"
+  }
+}
+```
+
+**Errors:**
+- `400`: Validation error (email format, password min 6 chars)
+- `409`: Email already exists
+
+---
+
+#### PUT /api/admins/:id
+Update admin user
+
+**Request:**
+```json
+{
+  "email": "admin.new@example.com",
+  "role": "admin",
+  "branchId": "uuid",
+  "isActive": true,
+  "password": "NewSecurePass123!"
+}
+```
+
+**Response (200):**
+```json
+{
+  "success": true,
+  "message": "Admin berhasil diupdate"
+}
+```
+
+**Errors:**
+- `400`: 
+  - "Tidak dapat mengubah role sendiri" (self-demotion protection)
+  - "Tidak dapat mengubah role superadmin terakhir" (last superadmin protection)
+- `409`: Email already exists
+
+---
+
+#### DELETE /api/admins/:id
+Delete admin user
+
+**Response (200):**
+```json
+{
+  "success": true,
+  "message": "Admin berhasil dihapus"
+}
+```
+
+**Errors:**
+- `400`: 
+  - "Tidak dapat menghapus akun sendiri"
+  - "Tidak dapat menghapus superadmin terakhir"
+
+---
+
+### 6. Dashboard
 
 #### GET /api/dashboard/superadmin
-Get superadmin dashboard data
+Get superadmin dashboard data (global)
 
 **Query Parameters:**
 - `startDate` (date, optional)
@@ -699,9 +893,10 @@ Get superadmin dashboard data
         "female": 200
       },
       "byEmploymentStatus": {
-        "permanent": 300,
-        "contract": 120,
-        "internship": 30
+        "pkwtt": 300,
+        "pkwt": 120,
+        "trainee": 20,
+        "parttime": 10
       }
     },
     "employeesByBranch": [
@@ -711,13 +906,6 @@ Get superadmin dashboard data
         "total": 150,
         "active": 145,
         "inactive": 5
-      },
-      {
-        "branchId": "uuid",
-        "branchName": "Surabaya Branch",
-        "total": 120,
-        "active": 115,
-        "inactive": 5
       }
     ],
     "recentLeaveRequests": [
@@ -725,7 +913,7 @@ Get superadmin dashboard data
         "id": "uuid",
         "employeeName": "John Doe",
         "branchName": "Jakarta Branch",
-        "startDate": "2024-01-20",
+        "startDate": "2024-01-20T00:00:00Z",
         "totalDays": 3,
         "status": "pending",
         "submittedAt": "2024-01-15T10:00:00Z"
@@ -734,6 +922,9 @@ Get superadmin dashboard data
   }
 }
 ```
+
+**Errors:**
+- `403`: Non-superadmin access denied
 
 ---
 
@@ -751,8 +942,8 @@ Get admin dashboard data (branch specific)
         "employeeId": "uuid",
         "employeeName": "John Doe",
         "position": "Manager",
-        "startDate": "2024-01-15",
-        "endDate": "2024-01-17",
+        "startDate": "2024-01-15T00:00:00Z",
+        "endDate": "2024-01-17T00:00:00Z",
         "totalDays": 3,
         "status": "approved",
         "submittedAt": "2024-01-10T10:00:00Z"
@@ -775,255 +966,12 @@ Get admin dashboard data (branch specific)
 }
 ```
 
----
-
-### 6. Users (SuperAdmin Only)
-
-#### GET /api/users
-Get all admin users
-
-**Query Parameters:**
-- `page` (number, default: 1)
-- `limit` (number, default: 20)
-- `branchId` (uuid, optional)
-- `isActive` (boolean, optional)
-
-**Response (200):**
-```json
-{
-  "success": true,
-  "data": [
-    {
-      "id": "uuid",
-      "email": "admin.jkt@example.com",
-      "role": "admin",
-      "branch": {
-        "id": "uuid",
-        "name": "Jakarta Branch"
-      },
-      "isActive": true,
-      "createdAt": "2024-01-01T00:00:00Z"
-    }
-  ],
-  "pagination": {
-    "page": 1,
-    "limit": 20,
-    "total": 15,
-    "totalPages": 1
-  }
-}
-```
+**Errors:**
+- `400`: "Branch tidak ditemukan" (admin has no branchId)
 
 ---
 
-#### POST /api/users
-Create new admin user
-
-**Request:**
-```json
-{
-  "email": "admin.sby@example.com",
-  "password": "SecurePass123!",
-  "branchId": "uuid"
-}
-```
-
-**Response (201):**
-```json
-{
-  "success": true,
-  "message": "Admin user created successfully",
-  "data": {
-    "id": "uuid",
-    "email": "admin.sby@example.com",
-    "role": "admin"
-  }
-}
-```
-
----
-
-#### PUT /api/users/:id
-Update admin user
-
-**Request:**
-```json
-{
-  "email": "admin.new@example.com",
-  "branchId": "uuid",
-  "isActive": true
-}
-```
-
-**Response (200):**
-```json
-{
-  "success": true,
-  "message": "User updated successfully"
-}
-```
-
----
-
-#### PUT /api/users/:id/password
-Reset admin password
-
-**Request:**
-```json
-{
-  "newPassword": "NewSecurePass123!"
-}
-```
-
-**Response (200):**
-```json
-{
-  "success": true,
-  "message": "Password updated successfully"
-}
-```
-
----
-
-### 7. CSV Import
-
-#### POST /api/import/branches/preview
-Preview branch CSV import (SuperAdmin only)
-
-**Request:**
-```
-Content-Type: multipart/form-data
-file: branches.csv
-```
-
-**CSV Format:**
-```csv
-name,code,address,phone
-"Jakarta Branch","JKT001","Jl. Sudirman No. 1","021-12345678"
-"Surabaya Branch","SBY001","Jl. Pemuda No. 10","031-12345678"
-```
-
-**Response (200):**
-```json
-{
-  "success": true,
-  "data": {
-    "valid": [
-      {
-        "row": 1,
-        "data": {
-          "name": "Jakarta Branch",
-          "code": "JKT001",
-          "address": "Jl. Sudirman No. 1",
-          "phone": "021-12345678"
-        }
-      }
-    ],
-    "invalid": [
-      {
-        "row": 3,
-        "data": {
-          "name": "",
-          "code": "JKT002"
-        },
-        "errors": ["Name is required"]
-      }
-    ],
-    "summary": {
-      "total": 10,
-      "valid": 8,
-      "invalid": 2
-    }
-  }
-}
-```
-
----
-
-#### POST /api/import/branches/commit
-Commit branch CSV import
-
-**Request:**
-```json
-{
-  "data": [
-    {
-      "name": "Jakarta Branch",
-      "code": "JKT001",
-      "address": "Jl. Sudirman No. 1",
-      "phone": "021-12345678"
-    }
-  ]
-}
-```
-
-**Response (201):**
-```json
-{
-  "success": true,
-  "message": "Import completed successfully",
-  "data": {
-    "successful": 8,
-    "failed": 0
-  }
-}
-```
-
----
-
-#### POST /api/import/employees/preview
-Preview employee CSV import
-
-**CSV Format:**
-```csv
-employeeCode,fullName,email,phone,gender,position,employmentStatus,joinDate,branchCode
-"EMP001","John Doe","john@example.com","08123456789","male","Manager","permanent","2023-01-01","JKT001"
-```
-
----
-
-#### POST /api/import/employees/commit
-Commit employee CSV import
-
----
-
-### 8. Export
-
-#### GET /api/export/leave/pdf
-Export leave data to PDF
-
-**Query Parameters:**
-- All leave filter parameters
-- `filename` (string, optional)
-
-**Response:**
-```
-Content-Type: application/pdf
-Content-Disposition: attachment; filename="leave-report-2024-01-15.pdf"
-
-[PDF Binary Data]
-```
-
----
-
-#### GET /api/export/leave/excel
-Export leave data to Excel
-
-**Query Parameters:**
-- All leave filter parameters
-- `filename` (string, optional)
-
-**Response:**
-```
-Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
-Content-Disposition: attachment; filename="leave-report-2024-01-15.xlsx"
-
-[Excel Binary Data]
-```
-
----
-
-## ⚠️ Error Responses
+## Error Responses
 
 ### Standard Error Format
 
@@ -1031,10 +979,7 @@ Content-Disposition: attachment; filename="leave-report-2024-01-15.xlsx"
 {
   "success": false,
   "error": "Error message",
-  "statusCode": 400,
-  "details": {
-    "field": "Specific error for field"
-  }
+  "statusCode": 400
 }
 ```
 
@@ -1043,7 +988,7 @@ Content-Disposition: attachment; filename="leave-report-2024-01-15.xlsx"
 - `200`: Success
 - `201`: Created
 - `400`: Bad Request (validation error)
-- `401`: Unauthorized (not logged in)
+- `401`: Unauthorized (not logged in / invalid token)
 - `403`: Forbidden (insufficient permissions)
 - `404`: Not Found
 - `409`: Conflict (duplicate data)
@@ -1052,23 +997,7 @@ Content-Disposition: attachment; filename="leave-report-2024-01-15.xlsx"
 
 ---
 
-## 🔒 Role-Based Access
-
-### SuperAdmin Access
-- All endpoints
-- Cross-branch operations
-- User management
-- CSV import
-
-### Admin Access
-- Own branch data only
-- Employee management (own branch)
-- Leave submission
-- Dashboard (own branch)
-
----
-
-## 📊 Pagination Standard
+## Pagination Standard
 
 All paginated endpoints return:
 
@@ -1087,50 +1016,77 @@ All paginated endpoints return:
 
 ---
 
-## 🔍 Search & Filter Standards
-
-### Date Filters
-- Format: `YYYY-MM-DD`
-- Always inclusive
-
-### Boolean Filters
-- `true`, `false`, or omit for all
-
-### Sort Parameters
-- `sortBy`: field name
-- `sortOrder`: `asc` or `desc`
-
----
-
-## 📝 Validation Rules
+## Validation Rules
 
 ### Email
 - Valid email format
+- Max 254 characters
 - Unique in users table
 
 ### Password
-- Minimum 8 characters
-- At least 1 uppercase
-- At least 1 lowercase
-- At least 1 number
-- At least 1 special character
+- Minimum 6 characters
+- Max 128 characters
 
-### Employee Code
-- Alphanumeric
+### Employee Code (NIK)
+- Max 50 characters
 - Unique
-- 3-20 characters
 
-### Branch Code
-- Alphanumeric
-- Unique
-- 3-10 characters
+### Employee Fields
+- fullName: max 200 characters
+- address: max 500 characters
+- phone: max 20 characters
+- position: max 100 characters
 
-### Leave Dates
+### Branch Fields
+- name: max 200 characters
+- code: max 50 characters (unique)
+- address: max 500 characters
+- phone: max 20 characters
+
+### Leave
+- reason: max 1000 characters
 - start_date <= end_date
-- No backdate (>= today)
-- Valid date format
+- start_date >= today (no backdate)
+- Overlap check with approved leaves
+- Pending check (1 pending per employee)
+- Quota check
+
+### Employment Status Values
+- `pkwtt` (permanent)
+- `pkwt` (contract)
+- `trainee` (internship)
+- `parttime` (part-time)
+
+### Gender Values
+- `male`
+- `female`
+
+### Leave Status Values
+- `pending`
+- `approved`
+- `rejected`
+- `cancelled`
 
 ---
 
-**API Version:** 1.0.0  
-**Last Updated:** 2024-01-15
+## Database Migration
+
+After deploying code changes, run migration to apply schema changes:
+
+```bash
+bun run db:migrate
+```
+
+This applies pending migrations from `src/server/db/migrations/`.
+
+**Migration History:**
+- `0000`: Initial schema (branches, employees, users, leave_requests, leave_history)
+- `0001`: Fix branches_is_active_idx (UNIQUE -> regular)
+- `0002`: Fix employee indexes (branch_id, is_active, branch_id+is_active UNIQUE -> regular)
+- `0003`: Fix leave indexes - drop UNIQUE on leave_requests (8 indexes) and leave_history (2 indexes), recreate as regular indexes
+
+---
+
+**API Version:** 2.0.0
+**Last Updated:** 2026-09-08
+**Framework:** Hono (Cloudflare Workers)

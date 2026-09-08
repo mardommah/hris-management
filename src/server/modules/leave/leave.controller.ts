@@ -246,6 +246,15 @@ leaveRoutes.post('/', async (c) => {
       }, HTTP_STATUS.BAD_REQUEST as any);
     }
 
+    // Input length validation
+    if (reason.length > 1000) {
+      return c.json({
+        success: false,
+        error: 'Alasan cuti maksimal 1000 karakter',
+        statusCode: HTTP_STATUS.BAD_REQUEST,
+      }, HTTP_STATUS.BAD_REQUEST as any);
+    }
+
     const [employee] = await db
       .select()
       .from(employees)
@@ -271,6 +280,11 @@ leaveRoutes.post('/', async (c) => {
 
     const start = new Date(startDate);
     const end = new Date(endDate);
+    // Add 1 day to end date so that date-only strings represent the full day
+    // (prevents boundary bug where "2026-09-05" stored as UTC midnight
+    // causes incorrect overlap detection with "2026-09-04")
+    const endAdjusted = new Date(end);
+    endAdjusted.setDate(endAdjusted.getDate() + 1);
 
     // Validate start date is not in the past
     const today = new Date();
@@ -311,8 +325,8 @@ leaveRoutes.post('/', async (c) => {
         and(
           eq(leaveRequests.employeeId, employeeId),
           eq(leaveRequests.status, 'approved'),
-          sql`${leaveRequests.startDate} <= ${end.getTime()}`,
-          sql`${leaveRequests.endDate} >= ${start.getTime()}`
+          sql`${leaveRequests.startDate} < ${endAdjusted.getTime()}`,
+          sql`${leaveRequests.endDate} > ${start.getTime()}`
         )
       )
       .limit(1);
@@ -488,6 +502,15 @@ leaveRoutes.put('/:id/reject', async (c) => {
       return c.json({
         success: false,
         error: 'Alasan penolakan wajib diisi',
+        statusCode: HTTP_STATUS.BAD_REQUEST,
+      }, HTTP_STATUS.BAD_REQUEST as any);
+    }
+
+    // Input length validation
+    if (reason.length > 1000) {
+      return c.json({
+        success: false,
+        error: 'Alasan penolakan maksimal 1000 karakter',
         statusCode: HTTP_STATUS.BAD_REQUEST,
       }, HTTP_STATUS.BAD_REQUEST as any);
     }

@@ -217,6 +217,15 @@ employeeRoutes.post('/', async (c) => {
       }, HTTP_STATUS.BAD_REQUEST as any);
     }
 
+    // Input length validation
+    if (employeeCode.length > 50 || fullName.length > 200 || address.length > 500 || phone.length > 20 || position.length > 100) {
+      return c.json({
+        success: false,
+        error: 'Input melebihi batas maksimum',
+        statusCode: HTTP_STATUS.BAD_REQUEST,
+      }, HTTP_STATUS.BAD_REQUEST as any);
+    }
+
     // Validate employment status
     const validStatuses = ['pkwtt', 'pkwt', 'trainee', 'parttime'];
     if (!validStatuses.includes(employmentStatus)) {
@@ -316,7 +325,22 @@ employeeRoutes.put('/:id', async (c) => {
     const payload = (c as any).get('jwtPayload');
     const id = c.req.param('id');
     const body = await c.req.json();
-    const { fullName, phone, position, leaveQuota, isActive } = body;
+    const { fullName, address, phone, gender, position, employmentStatus, joinDate, branchId, leaveQuota, isActive } = body;
+
+    // Only superadmin can update all fields
+    if (payload.role !== 'superadmin') {
+      // Non-superadmin can only update limited fields
+      const allowedFields = ['fullName', 'phone', 'position'];
+      const requestedFields = Object.keys(body).filter(k => body[k] !== undefined);
+      const disallowed = requestedFields.filter(k => !allowedFields.includes(k));
+      if (disallowed.length > 0) {
+        return c.json({
+          success: false,
+          error: 'Hanya superadmin yang dapat mengubah field tersebut',
+          statusCode: HTTP_STATUS.FORBIDDEN,
+        }, HTTP_STATUS.FORBIDDEN as any);
+      }
+    }
 
     const [existing] = await db
       .select({ id: employees.id, branchId: employees.branchId })
@@ -343,9 +367,14 @@ employeeRoutes.put('/:id', async (c) => {
 
     const updateData: Record<string, any> = { updatedAt: new Date() };
     if (fullName !== undefined) updateData.fullName = fullName;
+    if (address !== undefined) updateData.email = address;
     if (phone !== undefined) updateData.phone = phone;
+    if (gender !== undefined) updateData.gender = gender;
     if (position !== undefined) updateData.position = position;
-    if (leaveQuota !== undefined) updateData.leaveQuota = leaveQuota;
+    if (employmentStatus !== undefined) updateData.employmentStatus = employmentStatus;
+    if (joinDate !== undefined) updateData.joinDate = new Date(joinDate);
+    if (branchId !== undefined && payload.role === 'superadmin') updateData.branchId = branchId;
+    if (leaveQuota !== undefined && payload.role === 'superadmin') updateData.leaveQuota = leaveQuota;
     if (isActive !== undefined) updateData.isActive = isActive;
 
     await db.update(employees).set(updateData).where(eq(employees.id, id));
@@ -415,6 +444,16 @@ employeeRoutes.post('/import', async (c) => {
   try {
     const db: Database = (c as any).get('db') || createDatabase(c.env.DB);
     const payload = (c as any).get('jwtPayload');
+
+    // Only superadmin can import employees
+    if (payload.role !== 'superadmin') {
+      return c.json({
+        success: false,
+        error: 'Hanya superadmin yang dapat mengimport karyawan',
+        statusCode: HTTP_STATUS.FORBIDDEN,
+      }, HTTP_STATUS.FORBIDDEN as any);
+    }
+
     const formData = await c.req.formData();
     const file = formData.get('file') as File;
 
@@ -422,6 +461,16 @@ employeeRoutes.post('/import', async (c) => {
       return c.json({
         success: false,
         error: 'File tidak ditemukan',
+        statusCode: HTTP_STATUS.BAD_REQUEST,
+      }, HTTP_STATUS.BAD_REQUEST as any);
+    }
+
+    // File size limit (5MB)
+    const MAX_FILE_SIZE = 5 * 1024 * 1024;
+    if (file.size > MAX_FILE_SIZE) {
+      return c.json({
+        success: false,
+        error: 'Ukuran file maksimum 5MB',
         statusCode: HTTP_STATUS.BAD_REQUEST,
       }, HTTP_STATUS.BAD_REQUEST as any);
     }
@@ -453,6 +502,14 @@ employeeRoutes.post('/import', async (c) => {
     const errors: any[] = [];
     let imported = 0;
 
+    // Pre-fetch all branches (batch query)
+    const allBranches = await db.select({ id: branches.id, code: branches.code }).from(branches);
+    const branchMap = new Map(allBranches.map(b => [b.code, b.id]));
+
+    // Pre-fetch all existing employee codes (batch query)
+    const allEmployeeCodes = await db.select({ employeeCode: employees.employeeCode }).from(employees);
+    const existingCodeSet = new Set(allEmployeeCodes.map(e => e.employeeCode));
+
     for (let i = 1; i < lines.length; i++) {
       try {
         const values = lines[i].split(',').map((v) => v.trim());
@@ -461,32 +518,21 @@ employeeRoutes.post('/import', async (c) => {
           row[h] = values[idx] || '';
         });
 
-        // Find branch by code
-        const [branch] = await db
-          .select({ id: branches.id })
-          .from(branches)
-          .where(eq(branches.code, row.branch_code))
-          .limit(1);
-
-        if (!branch) {
+        // Find branch by code (in-memory lookup)
+        const branchId = branchMap.get(row.branch_code);
+        if (!branchId) {
           errors.push({ row: i + 1, error: `Branch dengan kode ${row.branch_code} tidak ditemukan` });
           continue;
         }
 
         // Admin can only import employees to their own branch
-        if (payload.role === 'admin' && payload.branchId && branch.id !== payload.branchId) {
+        if (payload.role === 'admin' && payload.branchId && branchId !== payload.branchId) {
           errors.push({ row: i + 1, error: 'Admin hanya dapat mengimport karyawan ke cabang sendiri' });
           continue;
         }
 
-        // Check duplicate employee code
-        const [existingCode] = await db
-          .select({ id: employees.id })
-          .from(employees)
-          .where(eq(employees.employeeCode, row.employee_code))
-          .limit(1);
-
-        if (existingCode) {
+        // Check duplicate employee code (in-memory lookup)
+        if (existingCodeSet.has(row.employee_code)) {
           errors.push({ row: i + 1, error: `Kode karyawan ${row.employee_code} sudah ada` });
           continue;
         }
@@ -496,7 +542,7 @@ employeeRoutes.post('/import', async (c) => {
 
         await db.insert(employees).values({
           id,
-          branchId: branch.id,
+          branchId: branchId,
           employeeCode: row.employee_code,
           fullName: row.full_name,
           email: row.email,
@@ -512,6 +558,8 @@ employeeRoutes.post('/import', async (c) => {
           updatedAt: now,
         });
 
+        // Add to set to prevent duplicates within the same file
+        existingCodeSet.add(row.employee_code);
         imported++;
       } catch (e: any) {
         errors.push({ row: i + 1, error: e.message || 'Gagal import baris' });

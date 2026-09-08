@@ -75,7 +75,7 @@
       branchId: emp.branchId,
       employeeCode: emp.employeeCode,
       fullName: emp.fullName,
-      address: (emp as any).address || '',
+      address: emp.email || '',
       phone: emp.phone,
       gender: emp.gender,
       position: emp.position,
@@ -159,44 +159,48 @@
       <h1 class="text-2xl font-bold text-gray-900">Karyawan</h1>
       <p class="text-gray-600">Kelola data karyawan</p>
     </div>
-    <div class="flex flex-wrap gap-2">
-      {#if $isSuperAdmin}
-        <Button variant="secondary" onclick={() => showImportModal = true} size="sm">
-          <svg class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-          </svg>
-          Import CSV
-        </Button>
-        <Button onclick={openCreate} size="sm">+ Tambah</Button>
-      {/if}
+    <div class="w-fit">
+      <div class="flex gap-2">
+        {#if $isSuperAdmin}
+          <Button variant="secondary" onclick={() => showImportModal = true}>
+            <svg class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+            </svg>
+            Import CSV
+          </Button>
+          <Button onclick={openCreate}>+ Tambah</Button>
+        {/if}
+      </div>
     </div>
   </div>
 
   <!-- Search & Filter -->
   <Card>
-    <div class="flex flex-wrap gap-4 items-end">
-      <div class="flex-1 min-w-[200px]">
+    <div class="flex flex-col sm:flex-row sm:items-stretch sm:justify-end gap-3">
+      <div class="w-full sm:w-80">
         <Input
           placeholder="Cari nama, email, kode..."
           bind:value={search}
           onblur={handleSearch}
         />
       </div>
-      <Button onclick={handleSearch}>
-        <svg class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-        </svg>
-        Cari
-      </Button>
-      <Button variant="secondary" onclick={() => showFilterModal = true}>
-        <svg class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
-        </svg>
-        Filter
-        {#if Object.keys(activeFilters).length > 0}
-          <span class="ml-1 bg-primary-500 text-white text-xs rounded-full px-1.5 py-0.5">{Object.keys(activeFilters).length}</span>
-        {/if}
-      </Button>
+      <div class="flex justify-end gap-2">
+        <Button onclick={handleSearch}>
+          <svg class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          Cari
+        </Button>
+        <Button variant="secondary" onclick={() => showFilterModal = true}>
+          <svg class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+          </svg>
+          Filter
+          {#if Object.keys(activeFilters).length > 0}
+            <span class="ml-1 bg-primary-500 text-white text-xs rounded-full px-1.5 py-0.5">{Object.keys(activeFilters).length}</span>
+          {/if}
+        </Button>
+      </div>
     </div>
   </Card>
 

@@ -218,12 +218,14 @@
       <h1 class="text-2xl font-bold text-gray-900">Cuti</h1>
       <p class="text-gray-600">Kelola pengajuan cuti karyawan</p>
     </div>
-    <Button onclick={openCreateModal} size="sm">
-      <svg class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-      </svg>
-      Ajukan Cuti
-    </Button>
+    <div class="w-fit">
+      <Button onclick={openCreateModal}>
+        <svg class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+        </svg>
+        Ajukan Cuti
+      </Button>
+    </div>
   </div>
 
   <!-- Status Filter Tabs -->
@@ -243,29 +245,31 @@
 
   <!-- Search & Filter -->
   <Card>
-    <div class="flex flex-wrap gap-4 items-end">
-      <div class="flex-1 min-w-[200px]">
+    <div class="flex flex-col sm:flex-row sm:items-stretch sm:justify-end gap-3">
+      <div class="w-full sm:w-80">
         <Input
           placeholder="Cari nama karyawan..."
           bind:value={search}
           onblur={handleSearch}
         />
       </div>
-      <Button onclick={handleSearch}>
-        <svg class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-        </svg>
-        Cari
-      </Button>
-      <Button variant="secondary" onclick={() => showFilterModal = true}>
-        <svg class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
-        </svg>
-        Filter
-        {#if Object.keys(activeFilters).length > 0}
-          <span class="ml-1 bg-primary-500 text-white text-xs rounded-full px-1.5 py-0.5">{Object.keys(activeFilters).length}</span>
-        {/if}
-      </Button>
+      <div class="flex justify-end gap-2">
+        <Button onclick={handleSearch}>
+          <svg class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          Cari
+        </Button>
+        <Button variant="secondary" onclick={() => showFilterModal = true}>
+          <svg class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+          </svg>
+          Filter
+          {#if Object.keys(activeFilters).length > 0}
+            <span class="ml-1 bg-primary-500 text-white text-xs rounded-full px-1.5 py-0.5">{Object.keys(activeFilters).length}</span>
+          {/if}
+        </Button>
+      </div>
     </div>
   </Card>
 

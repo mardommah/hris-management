@@ -45,8 +45,13 @@ export interface CreateEmployeeData {
 
 export interface UpdateEmployeeData {
   fullName?: string;
+  address?: string;
   phone?: string;
+  gender?: 'male' | 'female';
   position?: string;
+  employmentStatus?: 'pkwtt' | 'pkwt' | 'trainee' | 'parttime';
+  joinDate?: string;
+  branchId?: string;
   leaveQuota?: number;
   isActive?: boolean;
 }

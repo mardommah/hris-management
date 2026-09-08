@@ -172,6 +172,15 @@ branchRoutes.post('/', async (c) => {
       }, HTTP_STATUS.BAD_REQUEST as any);
     }
 
+    // Input length validation
+    if (name.length > 200 || code.length > 50 || address.length > 500 || phone.length > 20) {
+      return c.json({
+        success: false,
+        error: 'Input melebihi batas maksimum',
+        statusCode: HTTP_STATUS.BAD_REQUEST,
+      }, HTTP_STATUS.BAD_REQUEST as any);
+    }
+
     const [existing] = await db
       .select({ id: branches.id })
       .from(branches)
@@ -363,6 +372,10 @@ branchRoutes.post('/import', async (c) => {
     const errors: any[] = [];
     let imported = 0;
 
+    // Pre-fetch all existing branch codes (batch query)
+    const allBranchCodes = await db.select({ code: branches.code }).from(branches);
+    const existingCodeSet = new Set(allBranchCodes.map(b => b.code));
+
     for (let i = 1; i < lines.length; i++) {
       try {
         const values = lines[i].split(',').map((v) => v.trim());
@@ -376,13 +389,7 @@ branchRoutes.post('/import', async (c) => {
           continue;
         }
 
-        const [existing] = await db
-          .select({ id: branches.id })
-          .from(branches)
-          .where(eq(branches.code, row.code))
-          .limit(1);
-
-        if (existing) {
+        if (existingCodeSet.has(row.code)) {
           errors.push({ row: i + 1, error: `Kode branch ${row.code} sudah ada` });
           continue;
         }
@@ -402,6 +409,8 @@ branchRoutes.post('/import', async (c) => {
           updatedAt: now,
         });
 
+        // Add to set to prevent duplicates within the same file
+        existingCodeSet.add(row.code);
         imported++;
       } catch (e: any) {
         errors.push({ row: i + 1, error: e.message || 'Gagal import baris' });

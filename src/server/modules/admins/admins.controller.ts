@@ -170,6 +170,25 @@ adminRoutes.post('/', async (c) => {
       }, HTTP_STATUS.BAD_REQUEST as any);
     }
 
+    // Email format validation
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email)) {
+      return c.json({
+        success: false,
+        error: 'Format email tidak valid',
+        statusCode: HTTP_STATUS.BAD_REQUEST,
+      }, HTTP_STATUS.BAD_REQUEST as any);
+    }
+
+    // Input length validation
+    if (email.length > 254 || password.length > 128) {
+      return c.json({
+        success: false,
+        error: 'Input melebihi batas maksimum',
+        statusCode: HTTP_STATUS.BAD_REQUEST,
+      }, HTTP_STATUS.BAD_REQUEST as any);
+    }
+
     if (password.length < 6) {
       return c.json({
         success: false,
@@ -244,11 +263,21 @@ adminRoutes.put('/:id', async (c) => {
   try {
     const db: Database = (c as any).get('db') || createDatabase(c.env.DB);
     const id = c.req.param('id');
+    const payload = (c as any).get('jwtPayload');
     const body = await c.req.json();
     const { email, role, branchId, isActive, password } = body;
 
+    // Cannot change own role
+    if (id === payload?.sub && role !== undefined && role !== payload?.role) {
+      return c.json({
+        success: false,
+        error: 'Tidak dapat mengubah role sendiri',
+        statusCode: HTTP_STATUS.BAD_REQUEST,
+      }, HTTP_STATUS.BAD_REQUEST as any);
+    }
+
     const [existing] = await db
-      .select({ id: users.id })
+      .select({ id: users.id, role: users.role })
       .from(users)
       .where(eq(users.id, id))
       .limit(1);
@@ -259,6 +288,22 @@ adminRoutes.put('/:id', async (c) => {
         error: 'Admin tidak ditemukan',
         statusCode: HTTP_STATUS.NOT_FOUND,
       }, HTTP_STATUS.NOT_FOUND as any);
+    }
+
+    // Prevent demoting the last superadmin
+    if (existing.role === 'superadmin' && role !== undefined && role !== 'superadmin') {
+      const [superadminCount] = await db
+        .select({ total: count() })
+        .from(users)
+        .where(eq(users.role, 'superadmin'));
+
+      if (superadminCount && superadminCount.total <= 1) {
+        return c.json({
+          success: false,
+          error: 'Tidak dapat mengubah role superadmin terakhir',
+          statusCode: HTTP_STATUS.BAD_REQUEST,
+        }, HTTP_STATUS.BAD_REQUEST as any);
+      }
     }
 
     if (email) {
