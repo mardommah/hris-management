@@ -34,7 +34,7 @@ export interface CreateEmployeeData {
   branchId: string;
   employeeCode: string;
   fullName: string;
-  address: string;
+  email: string;
   phone: string;
   gender: 'male' | 'female';
   position: string;
@@ -45,7 +45,7 @@ export interface CreateEmployeeData {
 
 export interface UpdateEmployeeData {
   fullName?: string;
-  address?: string;
+  email?: string;
   phone?: string;
   gender?: 'male' | 'female';
   position?: string;

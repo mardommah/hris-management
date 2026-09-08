@@ -8,7 +8,7 @@ export const genderEnum = ['male', 'female'] as const;
 export type Gender = typeof genderEnum[number];
 
 // Employment status enum
-export const employmentStatusEnum = ['permanent', 'contract', 'internship'] as const;
+export const employmentStatusEnum = ['pkwtt', 'pkwt', 'trainee', 'parttime'] as const;
 export type EmploymentStatus = typeof employmentStatusEnum[number];
 
 // Employees table

@@ -36,7 +36,7 @@
     branchId: '',
     employeeCode: '',
     fullName: '',
-    address: '',
+    email: '',
     phone: '',
     gender: 'male' as 'male' | 'female',
     position: '',
@@ -58,7 +58,7 @@
       branchId: $isAdmin && $userBranchId ? $userBranchId : '',
       employeeCode: '',
       fullName: '',
-      address: '',
+      email: '',
       phone: '',
       gender: 'male',
       position: '',
@@ -75,7 +75,7 @@
       branchId: emp.branchId,
       employeeCode: emp.employeeCode,
       fullName: emp.fullName,
-      address: emp.email || '',
+      email: emp.email || '',
       phone: emp.phone,
       gender: emp.gender,
       position: emp.position,
@@ -263,8 +263,8 @@
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
       <Input label="NIK Karyawan" bind:value={form.employeeCode} required disabled={!!editingEmployee} placeholder="1234567890" />
       <Input label="Nama Lengkap" bind:value={form.fullName} required />
-      <Input label="Alamat" bind:value={form.address} required />
-      <Input label="Telepon" bind:value={form.phone} required />
+      <Input label="Email" type="email" bind:value={form.email} required placeholder="email@example.com" />
+      <Input label="Telepon" bind:value={form.phone} required placeholder="08123456789" pattern="[0-9]*" inputmode="numeric" />
       <div>
         <label class="block text-sm font-medium text-gray-700 mb-1">Gender</label>
         <select class="block w-full rounded-lg border border-gray-300 px-4 py-2" bind:value={form.gender}>

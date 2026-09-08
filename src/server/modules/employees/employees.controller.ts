@@ -196,7 +196,7 @@ employeeRoutes.post('/', async (c) => {
     const payload = (c as any).get('jwtPayload');
     const body = await c.req.json();
     const {
-      branchId, employeeCode, fullName, address, phone,
+      branchId, employeeCode, fullName, email, phone,
       gender, position, employmentStatus, joinDate, leaveQuota
     } = body;
 
@@ -209,19 +209,58 @@ employeeRoutes.post('/', async (c) => {
       }, HTTP_STATUS.FORBIDDEN as any);
     }
 
-    if (!branchId || !employeeCode || !fullName || !address || !phone || !gender || !position || !employmentStatus || !joinDate) {
+    // Required field validation
+    const missingFields: string[] = [];
+    if (!branchId) missingFields.push('Cabang');
+    if (!employeeCode) missingFields.push('NIK Karyawan');
+    if (!fullName) missingFields.push('Nama Lengkap');
+    if (!email) missingFields.push('Email');
+    if (!phone) missingFields.push('Telepon');
+    if (!gender) missingFields.push('Gender');
+    if (!position) missingFields.push('Posisi');
+    if (!employmentStatus) missingFields.push('Status Karyawan');
+    if (!joinDate) missingFields.push('Tanggal Masuk');
+
+    if (missingFields.length > 0) {
       return c.json({
         success: false,
-        error: 'Semua field wajib diisi',
+        error: `Field wajib belum diisi: ${missingFields.join(', ')}`,
+        statusCode: HTTP_STATUS.BAD_REQUEST,
+      }, HTTP_STATUS.BAD_REQUEST as any);
+    }
+
+    // Email format validation
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email)) {
+      return c.json({
+        success: false,
+        error: 'Format email tidak valid',
+        statusCode: HTTP_STATUS.BAD_REQUEST,
+      }, HTTP_STATUS.BAD_REQUEST as any);
+    }
+
+    // Phone validation (numbers only)
+    const phoneRegex = /^[0-9]+$/;
+    if (!phoneRegex.test(phone)) {
+      return c.json({
+        success: false,
+        error: 'Telepon hanya boleh berisi angka',
         statusCode: HTTP_STATUS.BAD_REQUEST,
       }, HTTP_STATUS.BAD_REQUEST as any);
     }
 
     // Input length validation
-    if (employeeCode.length > 50 || fullName.length > 200 || address.length > 500 || phone.length > 20 || position.length > 100) {
+    const lengthErrors: string[] = [];
+    if (employeeCode.length > 50) lengthErrors.push('NIK maksimal 50 karakter');
+    if (fullName.length > 200) lengthErrors.push('Nama maksimal 200 karakter');
+    if (email.length > 254) lengthErrors.push('Email maksimal 254 karakter');
+    if (phone.length > 20) lengthErrors.push('Telepon maksimal 20 digit');
+    if (position.length > 100) lengthErrors.push('Posisi maksimal 100 karakter');
+
+    if (lengthErrors.length > 0) {
       return c.json({
         success: false,
-        error: 'Input melebihi batas maksimum',
+        error: lengthErrors.join(', '),
         statusCode: HTTP_STATUS.BAD_REQUEST,
       }, HTTP_STATUS.BAD_REQUEST as any);
     }
@@ -238,6 +277,7 @@ employeeRoutes.post('/', async (c) => {
 
     const finalLeaveQuota = leaveQuota || 12;
 
+    // Check duplicate employee code
     const [existingCode] = await db
       .select({ id: employees.id })
       .from(employees)
@@ -252,6 +292,22 @@ employeeRoutes.post('/', async (c) => {
       }, HTTP_STATUS.CONFLICT as any);
     }
 
+    // Check duplicate email
+    const [existingEmail] = await db
+      .select({ id: employees.id })
+      .from(employees)
+      .where(eq(employees.email, email))
+      .limit(1);
+
+    if (existingEmail) {
+      return c.json({
+        success: false,
+        error: 'Email sudah digunakan oleh karyawan lain',
+        statusCode: HTTP_STATUS.CONFLICT,
+      }, HTTP_STATUS.CONFLICT as any);
+    }
+
+    // Check branch exists
     const [branchExists] = await db
       .select({ id: branches.id })
       .from(branches)
@@ -261,7 +317,7 @@ employeeRoutes.post('/', async (c) => {
     if (!branchExists) {
       return c.json({
         success: false,
-        error: 'Branch tidak ditemukan',
+        error: 'Cabang tidak ditemukan',
         statusCode: HTTP_STATUS.BAD_REQUEST,
       }, HTTP_STATUS.BAD_REQUEST as any);
     }
@@ -274,7 +330,7 @@ employeeRoutes.post('/', async (c) => {
       branchId,
       employeeCode,
       fullName,
-      email: address,
+      email,
       phone,
       gender: gender as 'male' | 'female',
       position,
@@ -295,7 +351,7 @@ employeeRoutes.post('/', async (c) => {
         branchId,
         employeeCode,
         fullName,
-        address,
+        email,
         phone,
         gender,
         position,
@@ -325,7 +381,7 @@ employeeRoutes.put('/:id', async (c) => {
     const payload = (c as any).get('jwtPayload');
     const id = c.req.param('id');
     const body = await c.req.json();
-    const { fullName, address, phone, gender, position, employmentStatus, joinDate, branchId, leaveQuota, isActive } = body;
+    const { fullName, email, phone, gender, position, employmentStatus, joinDate, branchId, leaveQuota, isActive } = body;
 
     // Only superadmin can update all fields
     if (payload.role !== 'superadmin') {
@@ -340,6 +396,45 @@ employeeRoutes.put('/:id', async (c) => {
           statusCode: HTTP_STATUS.FORBIDDEN,
         }, HTTP_STATUS.FORBIDDEN as any);
       }
+    }
+
+    // Email format validation
+    if (email !== undefined) {
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(email)) {
+        return c.json({
+          success: false,
+          error: 'Format email tidak valid',
+          statusCode: HTTP_STATUS.BAD_REQUEST,
+        }, HTTP_STATUS.BAD_REQUEST as any);
+      }
+    }
+
+    // Phone validation (numbers only)
+    if (phone !== undefined) {
+      const phoneRegex = /^[0-9]+$/;
+      if (!phoneRegex.test(phone)) {
+        return c.json({
+          success: false,
+          error: 'Telepon hanya boleh berisi angka',
+          statusCode: HTTP_STATUS.BAD_REQUEST,
+        }, HTTP_STATUS.BAD_REQUEST as any);
+      }
+    }
+
+    // Input length validation
+    const lengthErrors: string[] = [];
+    if (fullName !== undefined && fullName.length > 200) lengthErrors.push('Nama maksimal 200 karakter');
+    if (email !== undefined && email.length > 254) lengthErrors.push('Email maksimal 254 karakter');
+    if (phone !== undefined && phone.length > 20) lengthErrors.push('Telepon maksimal 20 digit');
+    if (position !== undefined && position.length > 100) lengthErrors.push('Posisi maksimal 100 karakter');
+
+    if (lengthErrors.length > 0) {
+      return c.json({
+        success: false,
+        error: lengthErrors.join(', '),
+        statusCode: HTTP_STATUS.BAD_REQUEST,
+      }, HTTP_STATUS.BAD_REQUEST as any);
     }
 
     const [existing] = await db
@@ -365,9 +460,26 @@ employeeRoutes.put('/:id', async (c) => {
       }, HTTP_STATUS.FORBIDDEN as any);
     }
 
+    // Check duplicate email when updating
+    if (email !== undefined) {
+      const [existingEmail] = await db
+        .select({ id: employees.id })
+        .from(employees)
+        .where(sql`${employees.email} = ${email} AND ${employees.id} != ${id}`)
+        .limit(1);
+
+      if (existingEmail) {
+        return c.json({
+          success: false,
+          error: 'Email sudah digunakan oleh karyawan lain',
+          statusCode: HTTP_STATUS.CONFLICT,
+        }, HTTP_STATUS.CONFLICT as any);
+      }
+    }
+
     const updateData: Record<string, any> = { updatedAt: new Date() };
     if (fullName !== undefined) updateData.fullName = fullName;
-    if (address !== undefined) updateData.email = address;
+    if (email !== undefined) updateData.email = email;
     if (phone !== undefined) updateData.phone = phone;
     if (gender !== undefined) updateData.gender = gender;
     if (position !== undefined) updateData.position = position;
