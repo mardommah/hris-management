@@ -20,7 +20,7 @@
     "lint:client": "cd src/client && bun run lint",
     "format": "prettier --write .",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "wrangler d1 migrations apply neohris-db",
+    "db:migrate": "wrangler d1 migrations apply skage-hris",
     "db:studio": "drizzle-kit studio",
     "db:seed": "bun run scripts/seed.ts",
     "deploy": "bun run build && wrangler deploy",

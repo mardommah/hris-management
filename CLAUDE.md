@@ -62,7 +62,7 @@
 
 ### CORS Configuration
 - Origins diatur via env `CORS_ORIGINS` (comma-separated)
-- Default: `https://neohris.pages.dev, http://localhost:5173, http://localhost:3000`
+- Default: `https://skage-hris.pages.dev, http://localhost:5173, http://localhost:3000`
 - Production: set di `wrangler.toml` → `[vars] CORS_ORIGINS = "..."`
 - Custom middleware: `src/server/middleware/cors.ts`
 
@@ -76,6 +76,35 @@
 - `leaveUsed` update harus pakai `sql` template literal, bukan operator `+` langsung
 - `employees.leaveUsed + leave.totalDays` → `sql\`${employees.leaveUsed} + ${leave.totalDays}\`
 - Alasan: operator `+` di Drizzle column reference akan call `.toString()` → `[object Object]`
+
+### Dashboard Stats Destructuring Bug Fix
+- `Promise.all` dari beberapa `db.select()` return array of rows, bukan single row — harus destructure dulu (`const [row] = result`) sebelum akses field
+- Bug lama di `dashboard.controller.ts` (`GET /dashboard/superadmin`): response JSON baca `.male`/`.female`/`.permanent`/dst langsung dari variabel array (`totalResult`) padahal row-nya udah didestructure ke `totalEmployeesRow` — array gak punya property itu jadi selalu `undefined` → fallback `|| 0` bikin chart "Distribusi Gender" & "Status Karyawan" selalu nol walau data DB benar. Sama juga kejadian di `dailyLeave` (pakai `todayLeave`/`pendingResult` array, bukan `todayLeaveRow`/`pendingRow`)
+- Pelajaran: selalu pakai variabel row yang sudah didestructure, jangan variabel array hasil `Promise.all`, saat build response object
+
+---
+
+## Deployment
+
+### Cloudflare Pages
+- **Project name:** `skage-hris`
+- **Domain:** `https://skage-hris.pages.dev`
+- **D1 Database:** `neohris-db` (binding name: `DB`)
+- **Deploy:** `make deploy`
+
+### Copy D1 Database
+```bash
+# 1. Export dari database lama
+wrangler d1 export neohris-db --remote --output ./dump.sql
+
+# 2. Import ke database baru
+wrangler d1 execute NAMA_DB_BARU --remote --file=./dump.sql
+```
+
+### Pages Functions Bindings
+Di Cloudflare dashboard → Pages → skage-hris → Settings → Functions:
+- **D1 database bindings:** Variable name = `DB`, D1 database = `neohris-db`
+- **Environment variables:** `JWT_SECRET`, `CORS_ORIGINS`
 
 ---
 
@@ -112,3 +141,87 @@
 - Employee controller permissions: `src/server/modules/employees/employees.controller.ts`
 - Frontend auth store: `src/client/src/lib/stores/auth.store.ts`
 - Frontend role checks: `src/client/src/routes/+layout.svelte` (sidebar), individual pages
+
+---
+
+## SaaS Architecture Plan (Multi-Tenant)
+
+### Konsep
+Setiap company/tenant mendapatkan resource Cloudflare terpisah:
+```
+1 company = 1 Pages project + 1 Workers + 1 D1 database
+```
+
+### Struktur Resource per Company
+```
+Company "PT Maju Jaya"
+├── Pages project:  maju-jaya.skage-hris.com (custom domain)
+├── Workers:        maju-jaya-api (Functions)
+├── D1 Database:    maju-jaya-db
+└── R2 Bucket:      maju-jaya-files (optional)
+
+Company "PT Sejahtera"
+├── Pages project:  sejahtera.skage-hris.com
+├── Workers:        sejahtera-api
+├── D1 Database:    sejahtera-db
+└── R2 Bucket:      sejahtera-files (optional)
+```
+
+### Arsitektur Overview
+```
+┌─────────────────────────────────────────────────┐
+│              SKAGE HRIS SaaS Platform            │
+├─────────────────────────────────────────────────┤
+│                                                  │
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐      │
+│  │ Company A │  │ Company B │  │ Company C │      │
+│  │ Pages     │  │ Pages     │  │ Pages     │      │
+│  │ Workers   │  │ Workers   │  │ Workers   │      │
+│  │ D1 DB     │  │ D1 DB     │  │ D1 DB     │      │
+│  └──────────┘  └──────────┘  └──────────┘      │
+│                                                  │
+├─────────────────────────────────────────────────┤
+│  Shared: Codebase (same repo, same build)        │
+│  Differences: Only DB binding & env vars         │
+└─────────────────────────────────────────────────┘
+```
+
+### Deployment Strategy
+- **1 Codebase** — satu repo, satu build pipeline
+- **Per-Company Deploy** — setiap company deploy ke Pages project sendiri
+- **Env-based Config** — `wrangler.toml` / Pages env vars menentuk DB binding
+- **Custom Domain** — setiap company bisa pakai subdomain sendiri
+
+### Provisioning Flow (Company Baru)
+1. Buat D1 database baru: `wrangler d1 create {company}-db`
+2. Jalankan migrasi ke database baru
+3. Buat Pages project baru di Cloudflare dashboard
+4. Set D1 binding + env vars di Pages project
+5. Deploy code ke Pages project baru
+6. (Optional) Setup custom domain
+
+### Technology Considerations
+- **Codebase:** Tetap satu codebase, build sekali, deploy ke banyak project
+- **Database:** D1 per tenant — data isolation sempurna
+- **Auth:** JWT per-tenant (company_id di payload)
+- **Billing:** Per-tenant usage tracking (D1 queries, R2 storage)
+- **Scaling:** Otomatis oleh Cloudflare (Workers + D1 scaling)
+
+### Provisioning Mechanism (Implemented)
+
+Target: sampai ~5 company, pendekatan script-based (bukan Workers for Platforms — overkill di skala ini, revisit kalau company udah puluhan).
+
+- `companies/wrangler.template.toml` — template config per company (D1 binding, CORS_ORIGINS, dll)
+- `companies/wrangler.<slug>.toml` — generated config per company (gitignore-able jika database_id dianggap sensitif, saat ini di-commit)
+- `companies/registry.json` — daftar semua company yang udah diprovision (slug, db_id, pages_project, domain)
+- `scripts/provision-company.sh <slug> "<Company Name>"` — buat D1 db baru + apply migrations remote (dengan approval prompt) + create Pages project + register. Dipanggil via `make provision-company SLUG=x NAME="..."`
+- `scripts/deploy-company.sh <slug>` — build + deploy ke 1 company. `make deploy-company SLUG=x`
+- `scripts/deploy-all-companies.sh` — build sekali, deploy ke semua company terdaftar. `make deploy-all-companies`
+
+Setelah provision, manual steps: set `JWT_SECRET` via `wrangler pages secret put`, seed superadmin pertama.
+
+### Belum Diimplementasi
+- [ ] Billing/subscription management
+- [ ] Tenant-aware auth flow (login → detect company) — saat ini tiap company punya domain/pages project terpisah, jadi auth udah terisolasi per-deployment
+- [ ] Admin dashboard untuk manage semua companies
+- [ ] Monitoring & usage tracking per tenant

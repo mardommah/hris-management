@@ -1,0 +1,14 @@
+name = "__SLUG__-hris"
+main = "dist/index.js"
+compatibility_date = "2024-09-23"
+compatibility_flags = ["nodejs_compat"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "__SLUG__-hris-db"
+database_id = "__DB_ID__"
+migrations_dir = "src/server/db/migrations"
+
+[vars]
+NODE_ENV = "production"
+CORS_ORIGINS = "https://__SLUG__-hris.pages.dev"

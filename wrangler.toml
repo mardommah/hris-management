@@ -5,8 +5,8 @@ compatibility_flags = ["nodejs_compat"]
 
 [[d1_databases]]
 binding = "DB"
-database_name = "neohris-db"
-database_id = "2f05be00-1d6e-4fe3-82a1-cb293dc53fd7"
+database_name = "skage-hris"
+database_id = "5a3f5d40-0d3b-4f4d-b55c-79b139ec251c"
 migrations_dir = "src/server/db/migrations"
 
 [vars]

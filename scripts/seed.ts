@@ -109,7 +109,7 @@ async function main() {
 
   console.log('\n� Running migrations...');
   try {
-    execSync('npx wrangler d1 migrations apply neohris-db', { stdio: 'inherit' });
+    execSync('npx wrangler d1 migrations apply skage-hris', { stdio: 'inherit' });
     console.log('✅ Migrations applied');
   } catch (error) {
     console.error('❌ Failed to apply migrations');
@@ -128,7 +128,7 @@ async function main() {
   const isRemote = process.argv.includes('--remote');
   const remoteFlag = isRemote ? ' --remote' : '';
   try {
-    execSync(`npx wrangler d1 execute neohris-db --file=${tmpFile}${remoteFlag}`, { stdio: 'inherit' });
+    execSync(`npx wrangler d1 execute skage-hris --file=${tmpFile}${remoteFlag}`, { stdio: 'inherit' });
     console.log('\n✅ Database seeding completed!');
     console.log('\n📊 Summary:');
     console.log('   SuperAdmin: 1 (superadmin@neohris.com)');

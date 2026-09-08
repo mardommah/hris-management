@@ -4,7 +4,7 @@
 
 set -e
 
-DB_NAME="neohris-db"
+DB_NAME="skage-hris"
 REMOTE_FLAG="--remote"
 OUTPUT_DIR="dumps"
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)

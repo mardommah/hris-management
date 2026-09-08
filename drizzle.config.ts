@@ -7,7 +7,7 @@ export default {
   driver: 'd1',
   dbCredentials: {
     accountId: process.env.CLOUDFLARE_ACCOUNT_ID || '',
-    databaseId: '2f05be00-1d6e-4fe3-82a1-cb293dc53fd7',
+    databaseId: '5a3f5d40-0d3b-4f4d-b55c-79b139ec251c',
     apiToken: process.env.CLOUDFLARE_API_TOKEN || '',
   },
   strict: true,

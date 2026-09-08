@@ -1,7 +1,7 @@
 # NeoHRIS Makefile
 # Build, deploy, and management commands
 
-.PHONY: help install dev run build deploy deploy-pages deploy-db deploy-full test test-unit test-integration test-e2e clean db-generate db-migrate db-seed db-studio lint format db-dump
+.PHONY: help install dev run build deploy deploy-pages deploy-db deploy-full test test-unit test-integration test-e2e clean db-generate db-migrate db-seed db-studio lint format db-dump provision-company deploy-company deploy-all-companies
 
 # Default target
 help:
@@ -24,6 +24,11 @@ help:
 	@echo "  make deploy           Build client + deploy to Cloudflare Pages"
 	@echo "  make deploy-db        Run migrations on remote DB (requires approval)"
 	@echo "  make deploy-full      Migrate + deploy Pages (requires approval)"
+	@echo ""
+	@echo "Multi-Company (SaaS):"
+	@echo "  make provision-company SLUG=x NAME=\"Company\"  Provision new company (D1+Pages)"
+	@echo "  make deploy-company SLUG=x                     Deploy one company"
+	@echo "  make deploy-all-companies                      Deploy latest build to all companies"
 	@echo ""
 	@echo "Testing:"
 	@echo "  make test             Run all tests"
@@ -87,12 +92,25 @@ deploy:
 deploy-db:
 	@echo "⚠️  Running database migrations on REMOTE — requires explicit approval"
 	@echo "Checking pending migrations..."
-	@export $$(grep -v '^#' .env | xargs) && bun x wrangler d1 migrations list neohris-db --remote
+	@export $$(grep -v '^#' .env | xargs) && bun x wrangler d1 migrations list skage-hris --remote
 	@read -p "Apply pending migrations to REMOTE DB? [y/N] " confirm && [ "$$confirm" = "y" ] || (echo "Aborted." && exit 1)
-	export $$(grep -v '^#' .env | xargs) && bun x wrangler d1 migrations apply neohris-db --remote
+	export $$(grep -v '^#' .env | xargs) && bun x wrangler d1 migrations apply skage-hris --remote
 
 deploy-full: deploy deploy-db
 	@echo "✅ Full deployment completed!"
+
+# Multi-Company (SaaS)
+provision-company:
+	@test -n "$(SLUG)" || (echo "Usage: make provision-company SLUG=maju-jaya NAME=\"PT Maju Jaya\"" && exit 1)
+	@test -n "$(NAME)" || (echo "Usage: make provision-company SLUG=maju-jaya NAME=\"PT Maju Jaya\"" && exit 1)
+	./scripts/provision-company.sh "$(SLUG)" "$(NAME)"
+
+deploy-company:
+	@test -n "$(SLUG)" || (echo "Usage: make deploy-company SLUG=maju-jaya" && exit 1)
+	./scripts/deploy-company.sh "$(SLUG)"
+
+deploy-all-companies:
+	./scripts/deploy-all-companies.sh
 
 # Testing
 test:
