@@ -15,6 +15,15 @@
   const user = $derived($authStore.user);
   const isSuperAdmin = $derived(user?.role === 'superadmin');
 
+  function formatDate(dateStr: string): string {
+    if (!dateStr) return '-';
+    const d = new Date(dateStr);
+    const day = String(d.getDate()).padStart(2, '0');
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const year = d.getFullYear();
+    return `${day}/${month}/${year}`;
+  }
+
   onMount(async () => {
     if (!$authStore.isAuthenticated) {
       goto('/login', { replaceState: true });
@@ -162,7 +171,7 @@
               <tr>
                 <td class="px-6 py-4 text-sm text-gray-900">{leave.employeeName}</td>
                 <td class="px-6 py-4 text-sm text-gray-900">{leave.branchName}</td>
-                <td class="px-6 py-4 text-sm text-gray-900">{new Date(leave.startDate).toLocaleDateString('id-ID')}</td>
+                <td class="px-6 py-4 text-sm text-gray-900">{formatDate(leave.startDate)}</td>
                 <td class="px-6 py-4 text-sm text-gray-900">{leave.totalDays} hari</td>
                 <td class="px-6 py-4"><StatusBadge status={leave.status as any} /></td>
               </tr>
@@ -224,7 +233,7 @@
               <tr>
                 <td class="px-6 py-4 text-sm text-gray-900">{leave.employeeName}</td>
                 <td class="px-6 py-4 text-sm text-gray-900">{leave.position}</td>
-                <td class="px-6 py-4 text-sm text-gray-900">{new Date(leave.startDate).toLocaleDateString('id-ID')}</td>
+                <td class="px-6 py-4 text-sm text-gray-900">{formatDate(leave.startDate)}</td>
                 <td class="px-6 py-4 text-sm text-gray-900">{leave.totalDays} hari</td>
                 <td class="px-6 py-4"><StatusBadge status={leave.status as any} /></td>
               </tr>

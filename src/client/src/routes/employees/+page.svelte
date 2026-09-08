@@ -264,7 +264,7 @@
       <Input label="NIK Karyawan" bind:value={form.employeeCode} required disabled={!!editingEmployee} placeholder="1234567890" />
       <Input label="Nama Lengkap" bind:value={form.fullName} required />
       <Input label="Email" type="email" bind:value={form.email} required placeholder="email@example.com" />
-      <Input label="Telepon" bind:value={form.phone} required placeholder="08123456789" pattern="[0-9]*" inputmode="numeric" />
+      <Input label="Telepon" bind:value={form.phone} required placeholder="08123456789" oninput={(val) => form.phone = val.replace(/[^0-9]/g, '')} />
       <div>
         <label class="block text-sm font-medium text-gray-700 mb-1">Gender</label>
         <select class="block w-full rounded-lg border border-gray-300 px-4 py-2" bind:value={form.gender}>

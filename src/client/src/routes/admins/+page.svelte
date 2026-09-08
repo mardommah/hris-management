@@ -18,6 +18,15 @@
   let showFilterModal = $state(false);
   let editingAdmin = $state<Admin | null>(null);
   let search = $state('');
+
+  function formatDate(dateStr: string): string {
+    if (!dateStr) return '-';
+    const d = new Date(dateStr);
+    const day = String(d.getDate()).padStart(2, '0');
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const year = d.getFullYear();
+    return `${day}/${month}/${year}`;
+  }
   let activeFilters = $state<Record<string, any>>({});
 
   let filterConfig = $derived([
@@ -226,7 +235,7 @@
                   <StatusBadge status={admin.isActive ? 'active' : 'inactive'} />
                 </td>
                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                  {new Date(admin.createdAt).toLocaleDateString('id-ID')}
+                  {formatDate(admin.createdAt)}
                 </td>
                 <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                   <button

@@ -44,6 +44,15 @@
   let selectedEmployee = $state<any>(null);
   let todayStr = $state(new Date().toISOString().split('T')[0]);
 
+  function formatDate(dateStr: string): string {
+    if (!dateStr) return '-';
+    const d = new Date(dateStr);
+    const day = String(d.getDate()).padStart(2, '0');
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const year = d.getFullYear();
+    return `${day}/${month}/${year}`;
+  }
+
   let filteredEmployees = $derived(
     employeeSearch
       ? $employeeStore.items.filter(e => 
@@ -127,7 +136,9 @@
 
   function getLeaveRemaining(): number {
     if (!selectedEmployee) return 0;
-    return selectedEmployee.leaveQuota - selectedEmployee.leaveUsed;
+    const quota = selectedEmployee.leaveQuota ?? 0;
+    const used = selectedEmployee.leaveUsed ?? 0;
+    return quota - used;
   }
 
   function getLeaveDays(): number {
@@ -303,8 +314,8 @@
                 <tr class="hover:bg-gray-50">
                   <td class="px-6 py-4 text-sm text-gray-900">{leave.employeeName || '-'}</td>
                   <td class="px-6 py-4 text-sm text-gray-900">{leave.branchName || '-'}</td>
-                  <td class="px-6 py-4 text-sm text-gray-900">{new Date(leave.startDate).toLocaleDateString('id-ID')}</td>
-                  <td class="px-6 py-4 text-sm text-gray-900">{new Date(leave.endDate).toLocaleDateString('id-ID')}</td>
+                  <td class="px-6 py-4 text-sm text-gray-900">{formatDate(leave.startDate)}</td>
+                  <td class="px-6 py-4 text-sm text-gray-900">{formatDate(leave.endDate)}</td>
                   <td class="px-6 py-4 text-sm text-gray-900">{leave.totalDays}</td>
                   <td class="px-6 py-4"><StatusBadge status={leave.status} /></td>
                   <td class="px-6 py-4 text-sm space-x-2">
@@ -346,11 +357,11 @@
         </div>
         <div>
           <p class="text-sm text-gray-500">Tanggal Mulai</p>
-          <p class="text-sm font-medium">{new Date(selectedLeave.startDate).toLocaleDateString('id-ID')}</p>
+          <p class="text-sm font-medium">{formatDate(selectedLeave.startDate)}</p>
         </div>
         <div>
           <p class="text-sm text-gray-500">Tanggal Selesai</p>
-          <p class="text-sm font-medium">{new Date(selectedLeave.endDate).toLocaleDateString('id-ID')}</p>
+          <p class="text-sm font-medium">{formatDate(selectedLeave.endDate)}</p>
         </div>
         <div>
           <p class="text-sm text-gray-500">Total Hari</p>
