@@ -462,7 +462,7 @@ leaveRoutes.put('/:id/approve', async (c) => {
     }).where(eq(leaveRequests.id, id));
 
     await db.update(employees).set({
-      leaveUsed: employees.leaveUsed + leave.totalDays,
+      leaveUsed: sql`${employees.leaveUsed} + ${leave.totalDays}`,
       updatedAt: now,
     }).where(eq(employees.id, leave.employeeId));
 

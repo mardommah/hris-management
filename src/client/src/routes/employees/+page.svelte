@@ -11,6 +11,7 @@
   import Modal from '$lib/components/ui/Modal.svelte';
   import FilterModal from '$lib/components/ui/FilterModal.svelte';
   import Pagination from '$lib/components/ui/Pagination.svelte';
+  import DateInput from '$lib/components/ui/DateInput.svelte';
   import CsvImportModal from '$lib/components/ui/CsvImportModal.svelte';
   import type { Employee } from '$lib/services/employee.service';
   import { onMount } from 'svelte';
@@ -282,7 +283,7 @@
           <option value="parttime">Part Time</option>
         </select>
       </div>
-      <Input label="Tanggal Masuk" type="date" bind:value={form.joinDate} required />
+      <DateInput label="Tanggal Masuk" bind:value={form.joinDate} required />
       {#if $isAdmin}
         <input type="hidden" bind:value={form.branchId} />
       {:else}

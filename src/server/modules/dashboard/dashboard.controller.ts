@@ -49,9 +49,10 @@ dashboardRoutes.get('/superadmin', async (c) => {
         active: count(sql`CASE WHEN ${employees.isActive} = 1 THEN 1 END`),
         male: count(sql`CASE WHEN ${employees.gender} = 'male' THEN 1 END`),
         female: count(sql`CASE WHEN ${employees.gender} = 'female' THEN 1 END`),
-        permanent: count(sql`CASE WHEN ${employees.employmentStatus} = 'permanent' THEN 1 END`),
-        contract: count(sql`CASE WHEN ${employees.employmentStatus} = 'contract' THEN 1 END`),
-        internship: count(sql`CASE WHEN ${employees.employmentStatus} = 'internship' THEN 1 END`),
+        permanent: count(sql`CASE WHEN ${employees.employmentStatus} = 'pkwtt' THEN 1 END`),
+        contract: count(sql`CASE WHEN ${employees.employmentStatus} = 'pkwt' THEN 1 END`),
+        internship: count(sql`CASE WHEN ${employees.employmentStatus} = 'trainee' THEN 1 END`),
+        parttime: count(sql`CASE WHEN ${employees.employmentStatus} = 'parttime' THEN 1 END`),
       })
       .from(employees);
 
@@ -96,7 +97,13 @@ dashboardRoutes.get('/superadmin', async (c) => {
         )
       );
 
-    // Recent leave requests (last 10)
+    // Total pending leaves (all time)
+    const [pendingResult] = await db
+      .select({ pending: count() })
+      .from(leaveRequests)
+      .where(eq(leaveRequests.status, 'pending'));
+
+    // Recent leave requests (last 5)
     const recentLeaves = await db
       .select({
         id: leaveRequests.id,
@@ -111,7 +118,7 @@ dashboardRoutes.get('/superadmin', async (c) => {
       .innerJoin(employees, eq(leaveRequests.employeeId, employees.id))
       .innerJoin(branches, eq(leaveRequests.branchId, branches.id))
       .orderBy(desc(leaveRequests.submittedAt))
-      .limit(10);
+      .limit(5);
 
     const recentLeaveRequests = recentLeaves.map((l) => ({
       ...l,
@@ -124,7 +131,7 @@ dashboardRoutes.get('/superadmin', async (c) => {
       data: {
         dailyLeave: {
           date: today.toISOString(),
-          pending: todayLeave?.pending || 0,
+          pending: pendingResult?.pending || 0,
           approved: todayLeave?.approved || 0,
           rejected: todayLeave?.rejected || 0,
           total: todayLeave?.total || 0,
@@ -138,9 +145,10 @@ dashboardRoutes.get('/superadmin', async (c) => {
             female: totalResult?.female || 0,
           },
           byEmploymentStatus: {
-            permanent: totalResult?.permanent || 0,
-            contract: totalResult?.contract || 0,
-            internship: totalResult?.internship || 0,
+            pkwtt: totalResult?.permanent || 0,
+            pkwt: totalResult?.contract || 0,
+            trainee: totalResult?.internship || 0,
+            parttime: totalResult?.parttime || 0,
           },
         },
         employeesByBranch: employeesByBranchWithInactive,
@@ -210,6 +218,12 @@ dashboardRoutes.get('/admin', async (c) => {
       };
     });
 
+    // Total pending leaves for this branch
+    const [pendingResult] = await db
+      .select({ pending: count() })
+      .from(leaveRequests)
+      .where(and(eq(leaveRequests.status, 'pending'), eq(leaveRequests.branchId, branchId)));
+
     // Recent leaves for this branch
     const recentLeaves = await db
       .select({
@@ -227,7 +241,7 @@ dashboardRoutes.get('/admin', async (c) => {
       .innerJoin(employees, eq(leaveRequests.employeeId, employees.id))
       .where(eq(leaveRequests.branchId, branchId))
       .orderBy(desc(leaveRequests.submittedAt))
-      .limit(10);
+      .limit(5);
 
     const recentLeaveData = recentLeaves.map((l) => ({
       ...l,
@@ -241,6 +255,7 @@ dashboardRoutes.get('/admin', async (c) => {
       data: {
         recentLeaves: recentLeaveData,
         employeesSummary,
+        pendingLeaveCount: pendingResult?.pending || 0,
       },
     });
   } catch (error) {

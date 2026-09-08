@@ -12,6 +12,7 @@
   import FilterModal from '$lib/components/ui/FilterModal.svelte';
   import Input from '$lib/components/ui/Input.svelte';
   import Pagination from '$lib/components/ui/Pagination.svelte';
+  import DateInput from '$lib/components/ui/DateInput.svelte';
   import type { LeaveRequest, LeaveStatus } from '$lib/services/leave.service';
   import { onMount } from 'svelte';
 
@@ -469,8 +470,8 @@
     {/if}
 
     <div class="grid grid-cols-2 gap-4">
-      <Input label="Tanggal Mulai" type="date" bind:value={leaveForm.startDate} min={todayStr} required />
-      <Input label="Tanggal Selesai" type="date" bind:value={leaveForm.endDate} min={leaveForm.startDate || todayStr} required />
+      <DateInput label="Tanggal Mulai" bind:value={leaveForm.startDate} min={todayStr} required />
+      <DateInput label="Tanggal Selesai" bind:value={leaveForm.endDate} min={leaveForm.startDate || todayStr} required />
     </div>
 
     {#if leaveForm.startDate && leaveForm.endDate && getLeaveDays() > 0}

@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import Modal from './Modal.svelte';
   import Button from './Button.svelte';
+  import DateInput from './DateInput.svelte';
 
   interface FilterItem {
     key: string;
@@ -92,11 +93,7 @@
             {/each}
           </select>
         {:else if filter.type === 'date'}
-          <input
-            type="date"
-            class="block w-full rounded-lg border border-gray-300 px-4 py-2 text-base focus:outline-none focus:ring-2 focus:ring-primary-500"
-            bind:value={filterValues[filter.key]}
-          />
+          <DateInput bind:value={filterValues[filter.key]} />
         {/if}
       </div>
     {/each}

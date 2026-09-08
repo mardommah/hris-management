@@ -114,16 +114,20 @@
       <Card title="Status Karyawan">
         <div class="space-y-4">
           <div class="flex items-center justify-between">
-            <span class="text-sm text-gray-600">Permanent</span>
-            <span class="text-sm font-medium">{dashData.totalEmployees.byEmploymentStatus.permanent}</span>
+            <span class="text-sm text-gray-600">PKWTT (Permanent)</span>
+            <span class="text-sm font-medium">{dashData.totalEmployees.byEmploymentStatus.pkwtt}</span>
           </div>
           <div class="flex items-center justify-between">
-            <span class="text-sm text-gray-600">Contract</span>
-            <span class="text-sm font-medium">{dashData.totalEmployees.byEmploymentStatus.contract}</span>
+            <span class="text-sm text-gray-600">PKWT (Contract)</span>
+            <span class="text-sm font-medium">{dashData.totalEmployees.byEmploymentStatus.pkwt}</span>
           </div>
           <div class="flex items-center justify-between">
-            <span class="text-sm text-gray-600">Internship</span>
-            <span class="text-sm font-medium">{dashData.totalEmployees.byEmploymentStatus.internship}</span>
+            <span class="text-sm text-gray-600">Trainee</span>
+            <span class="text-sm font-medium">{dashData.totalEmployees.byEmploymentStatus.trainee}</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-sm text-gray-600">Part Time</span>
+            <span class="text-sm font-medium">{dashData.totalEmployees.byEmploymentStatus.parttime}</span>
           </div>
         </div>
       </Card>
@@ -193,7 +197,7 @@
       <Card>
         <div class="text-center">
           <p class="text-3xl font-bold text-yellow-600">
-            {adminData.recentLeaves.filter(l => l.status === 'pending').length}
+            {adminData.pendingLeaveCount}
           </p>
           <p class="text-sm text-gray-600 mt-1">Menunggu Persetujuan</p>
         </div>

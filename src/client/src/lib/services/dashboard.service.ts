@@ -15,9 +15,10 @@ export interface GenderDistribution {
 }
 
 export interface EmploymentStatusDistribution {
-  permanent: number;
-  contract: number;
-  internship: number;
+  pkwtt: number;
+  pkwt: number;
+  trainee: number;
+  parttime: number;
 }
 
 export interface BranchSummary {
@@ -72,6 +73,7 @@ export interface AdminDashboardSummary {
     rejected: number;
     pending: number;
   }>;
+  pendingLeaveCount: number;
 }
 
 export const dashboardService = {
