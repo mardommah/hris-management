@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, uniqueIndex, index } from 'drizzle-orm/sqlite-core';
 import { relations } from 'drizzle-orm';
 import { branches } from './branches.schema';
 import { leaveRequests } from './leave-requests.schema';
@@ -20,6 +20,8 @@ export const users = sqliteTable('users', {
   updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
 }, (table) => ({
   emailIdx: uniqueIndex('users_email_idx').on(table.email),
+  roleIdx: index('users_role_idx').on(table.role),
+  branchIdIdx: index('users_branch_id_idx').on(table.branchId),
 }));
 
 // User relations

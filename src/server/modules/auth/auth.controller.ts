@@ -2,7 +2,7 @@ import { verifyPassword, hashPassword } from '../../utils/crypto.utils';
 import { Hono } from 'hono';
 import { jwt } from 'hono/jwt';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
-import { eq } from 'drizzle-orm';
+import { eq, leftJoin } from 'drizzle-orm';
 import { users } from '../../db/schema/users.schema';
 import { branches } from '../../db/schema/branches.schema';
 import { createDatabase, type Database } from '../../db';
@@ -45,8 +45,11 @@ authRoutes.post('/login', async (c) => {
         role: users.role,
         branchId: users.branchId,
         isActive: users.isActive,
+        branchId_rel: branches.id,
+        branchName: branches.name,
       })
       .from(users)
+      .leftJoin(branches, eq(users.branchId, branches.id))
       .where(eq(users.email, email))
       .limit(1);
 
@@ -75,15 +78,7 @@ authRoutes.post('/login', async (c) => {
       }, HTTP_STATUS.UNAUTHORIZED as any);
     }
 
-    let branch = null;
-    if (user.branchId) {
-      const [branchData] = await db
-        .select({ id: branches.id, name: branches.name })
-        .from(branches)
-        .where(eq(branches.id, user.branchId))
-        .limit(1);
-      branch = branchData || null;
-    }
+    const branch = user.branchId_rel ? { id: user.branchId_rel, name: user.branchName } : undefined;
 
     const { sign } = await import('hono/jwt');
     const token = await sign(
@@ -115,7 +110,7 @@ authRoutes.post('/login', async (c) => {
           email: user.email,
           role: user.role,
           branchId: user.branchId,
-          branch: branch ? { id: branch.id, name: branch.name } : undefined,
+          branch,
         },
         token,
       },
@@ -177,8 +172,11 @@ authRoutes.get('/me', async (c) => {
         role: users.role,
         branchId: users.branchId,
         isActive: users.isActive,
+        branchId_rel: branches.id,
+        branchName: branches.name,
       })
       .from(users)
+      .leftJoin(branches, eq(users.branchId, branches.id))
       .where(eq(users.id, payload.sub as string))
       .limit(1);
 
@@ -190,15 +188,7 @@ authRoutes.get('/me', async (c) => {
       }, HTTP_STATUS.UNAUTHORIZED as any);
     }
 
-    let branch = null;
-    if (user.branchId) {
-      const [branchData] = await db
-        .select({ id: branches.id, name: branches.name })
-        .from(branches)
-        .where(eq(branches.id, user.branchId))
-        .limit(1);
-      branch = branchData || null;
-    }
+    const branch = user.branchId_rel ? { id: user.branchId_rel, name: user.branchName } : undefined;
 
     return c.json({
       success: true,
@@ -207,7 +197,7 @@ authRoutes.get('/me', async (c) => {
         email: user.email,
         role: user.role,
         branchId: user.branchId,
-        branch: branch ? { id: branch.id, name: branch.name } : undefined,
+        branch,
       },
     });
   } catch (error) {

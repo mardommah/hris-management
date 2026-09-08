@@ -98,7 +98,7 @@
 </script>
 
 <svelte:head>
-  <title>Cabang - NeoHRIS</title>
+  <title>Cabang - SKAGE HRIS</title>
 </svelte:head>
 
 <div class="space-y-6">

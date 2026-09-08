@@ -11,4 +11,4 @@ migrations_dir = "src/server/db/migrations"
 
 [vars]
 NODE_ENV = "production"
-JWT_SECRET = "neohris-dev-jwt-secret-2026"
+CORS_ORIGINS = "https://skage-hris.pages.dev"

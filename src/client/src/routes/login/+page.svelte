@@ -37,14 +37,14 @@
 </script>
 
 <svelte:head>
-  <title>Login - NeoHRIS</title>
+  <title>Login - SKAGE HRIS</title>
 </svelte:head>
 
 <div class="h-screen flex flex-col bg-gradient-to-br from-blue-500 to-blue-700 px-4 sm:px-6 lg:px-8 overflow-auto">
   <div class="flex-1 flex items-center justify-center py-8">
     <div class="max-w-md w-full">
       <div class="text-center mb-8">
-        <h1 class="text-3xl font-bold text-white">NeoHRIS</h1>
+        <h1 class="text-3xl font-bold text-white">SKAGE HRIS</h1>
         <p class="mt-2 text-blue-100">Human Resources Information System</p>
       </div>
 
@@ -94,6 +94,6 @@
   </div>
 
   <footer class="py-4 text-center text-sm text-blue-200">
-    &copy; {new Date().getFullYear()} NeoHRIS. All rights reserved.
+    &copy; {new Date().getFullYear()} SKAGE HRIS. All rights reserved.
   </footer>
 </div>

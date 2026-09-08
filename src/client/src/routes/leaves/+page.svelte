@@ -20,11 +20,14 @@
   let showDetailModal = $state(false);
   let showRejectModal = $state(false);
   let showCreateModal = $state(false);
+  let showApproveModal = $state(false);
+  let showCancelModal = $state(false);
   let showFilterModal = $state(false);
   let selectedLeave = $state<LeaveRequest | null>(null);
   let filterStatus = $state('');
   let rejectReason = $state('');
   let approveNotes = $state('');
+  let approveTargetId = $state('');
   let submitting = $state(false);
   let search = $state('');
   let activeFilters = $state<Record<string, any>>({});
@@ -44,6 +47,7 @@
   });
   let selectedEmployee = $state<any>(null);
   let todayStr = $state(new Date().toISOString().split('T')[0]);
+  let cancelTargetId = $state('');
 
   function formatDate(dateStr: string): string {
     if (!dateStr) return '-';
@@ -168,16 +172,23 @@
     }
   }
 
-  async function handleApprove(id: string) {
-    if (confirm('Yakin ingin menyetujui cuti ini?')) {
-      try {
-        await leaveStore.approve(id, approveNotes);
-        toast.success('Cuti berhasil disetujui');
-        showDetailModal = false;
-        approveNotes = '';
-      } catch (e: any) {
-        toast.error(e.message || 'Gagal menyetujui cuti');
-      }
+  function openApproveModal(id: string) {
+    approveNotes = '';
+    approveTargetId = id;
+    showApproveModal = true;
+  }
+
+  async function handleApprove() {
+    if (!approveTargetId) return;
+    try {
+      await leaveStore.approve(approveTargetId, approveNotes);
+      toast.success('Cuti berhasil disetujui');
+      showApproveModal = false;
+      showDetailModal = false;
+      approveNotes = '';
+      approveTargetId = '';
+    } catch (e: any) {
+      toast.error(e.message || 'Gagal menyetujui cuti');
     }
   }
 
@@ -200,15 +211,21 @@
     }
   }
 
-  async function handleCancel(id: string) {
-    if (confirm('Yakin ingin membatalkan cuti ini?')) {
-      try {
-        await leaveStore.cancel(id);
-        toast.success('Cuti berhasil dibatalkan');
-        showDetailModal = false;
-      } catch (e: any) {
-        toast.error(e.message || 'Gagal membatalkan cuti');
-      }
+  function openCancelModal(id: string) {
+    cancelTargetId = id;
+    showCancelModal = true;
+  }
+
+  async function handleCancel() {
+    if (!cancelTargetId) return;
+    try {
+      await leaveStore.cancel(cancelTargetId);
+      toast.success('Cuti berhasil dibatalkan');
+      showCancelModal = false;
+      showDetailModal = false;
+      cancelTargetId = '';
+    } catch (e: any) {
+      toast.error(e.message || 'Gagal membatalkan cuti');
     }
   }
 
@@ -221,7 +238,7 @@
 </script>
 
 <svelte:head>
-  <title>Cuti - NeoHRIS</title>
+  <title>Cuti - SKAGE HRIS</title>
 </svelte:head>
 
 <div class="space-y-6">
@@ -322,7 +339,7 @@
                   <td class="px-6 py-4 text-sm space-x-2">
                     <button class="text-blue-600 hover:text-blue-800" onclick={() => viewDetail(leave)}>Detail</button>
                     {#if leave.status === 'pending' && $isSuperAdmin}
-                      <button class="text-green-600 hover:text-green-800" onclick={() => handleApprove(leave.id)}>Setuju</button>
+                      <button class="text-green-600 hover:text-green-800" onclick={() => openApproveModal(leave.id)}>Setuju</button>
                       <button class="text-red-600 hover:text-red-800" onclick={() => openRejectModal(leave)}>Tolak</button>
                     {/if}
                   </td>
@@ -389,7 +406,7 @@
           <Input label="Catatan (opsional)" bind:value={approveNotes} placeholder="Catatan persetujuan..." />
           <div class="flex justify-end gap-3">
             <Button variant="danger" onclick={() => openRejectModal(selectedLeave!)}>Tolak</Button>
-            <Button variant="success" onclick={() => handleApprove(selectedLeave!.id)}>Setujui</Button>
+            <Button variant="success" onclick={() => openApproveModal(selectedLeave!.id)}>Setujui</Button>
           </div>
         </div>
       {/if}
@@ -413,6 +430,51 @@
     <div class="flex justify-end gap-3">
       <Button variant="secondary" onclick={() => showRejectModal = false}>Batal</Button>
       <Button variant="danger" onclick={handleReject} disabled={!rejectReason}>Tolak</Button>
+    </div>
+  </div>
+</Modal>
+
+<!-- Approve Confirmation Modal -->
+<Modal open={showApproveModal} title="Setujui Pengajuan Cuti" size="sm" onClose={() => showApproveModal = false}>
+  <div class="space-y-4">
+    <div class="flex items-center gap-3">
+      <div class="flex-shrink-0 w-10 h-10 rounded-full bg-green-100 flex items-center justify-center">
+        <svg class="w-6 h-6 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+        </svg>
+      </div>
+      <p class="text-sm text-gray-700">Apakah Anda yakin ingin menyetujui pengajuan cuti ini?</p>
+    </div>
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-1">Catatan (opsional)</label>
+      <input
+        type="text"
+        class="block w-full rounded-lg border border-gray-300 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary-500"
+        bind:value={approveNotes}
+        placeholder="Catatan persetujuan..."
+      />
+    </div>
+    <div class="flex justify-end gap-3">
+      <Button variant="secondary" onclick={() => showApproveModal = false}>Batal</Button>
+      <Button variant="success" onclick={handleApprove}>Setujui</Button>
+    </div>
+  </div>
+</Modal>
+
+<!-- Cancel Confirmation Modal -->
+<Modal open={showCancelModal} title="Batalkan Pengajuan Cuti" size="sm" onClose={() => showCancelModal = false}>
+  <div class="space-y-4">
+    <div class="flex items-center gap-3">
+      <div class="flex-shrink-0 w-10 h-10 rounded-full bg-yellow-100 flex items-center justify-center">
+        <svg class="w-6 h-6 text-yellow-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+        </svg>
+      </div>
+      <p class="text-sm text-gray-700">Apakah Anda yakin ingin membatalkan pengajuan cuti ini? Tindakan ini tidak dapat dibatalkan.</p>
+    </div>
+    <div class="flex justify-end gap-3">
+      <Button variant="secondary" onclick={() => showCancelModal = false}>Tidak</Button>
+      <Button variant="danger" onclick={handleCancel}>Ya, Batalkan</Button>
     </div>
   </div>
 </Modal>

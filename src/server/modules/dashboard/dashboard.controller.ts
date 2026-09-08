@@ -42,9 +42,14 @@ dashboardRoutes.get('/superadmin', async (c) => {
 
     const db: Database = (c as any).get('db') || createDatabase(c.env.DB);
 
-    // Total employees
-    const [totalResult] = await db
-      .select({
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const tomorrow = new Date(today);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+
+    // Run all queries in parallel
+    const [totalResult, employeesByBranch, todayLeave, pendingResult, recentLeaves] = await Promise.all([
+      db.select({
         total: count(),
         active: count(sql`CASE WHEN ${employees.isActive} = 1 THEN 1 END`),
         male: count(sql`CASE WHEN ${employees.gender} = 'male' THEN 1 END`),
@@ -53,59 +58,33 @@ dashboardRoutes.get('/superadmin', async (c) => {
         contract: count(sql`CASE WHEN ${employees.employmentStatus} = 'pkwt' THEN 1 END`),
         internship: count(sql`CASE WHEN ${employees.employmentStatus} = 'trainee' THEN 1 END`),
         parttime: count(sql`CASE WHEN ${employees.employmentStatus} = 'parttime' THEN 1 END`),
-      })
-      .from(employees);
+      }).from(employees),
 
-    const totalEmployees = totalResult?.total || 0;
-    const activeEmployees = totalResult?.active || 0;
-
-    // Employees by branch
-    const employeesByBranch = await db
-      .select({
+      db.select({
         branchId: branches.id,
         branchName: branches.name,
         total: count(),
         active: count(sql`CASE WHEN ${employees.isActive} = 1 THEN 1 END`),
-      })
-      .from(employees)
-      .innerJoin(branches, eq(employees.branchId, branches.id))
-      .groupBy(branches.id, branches.name);
+      }).from(employees)
+        .innerJoin(branches, eq(employees.branchId, branches.id))
+        .groupBy(branches.id, branches.name),
 
-    const employeesByBranchWithInactive = employeesByBranch.map((b) => ({
-      ...b,
-      inactive: b.total - b.active,
-    }));
-
-    // Today's leave summary
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-
-    const [todayLeave] = await db
-      .select({
+      db.select({
         pending: count(sql`CASE WHEN ${leaveRequests.status} = 'pending' THEN 1 END`),
         approved: count(sql`CASE WHEN ${leaveRequests.status} = 'approved' THEN 1 END`),
         rejected: count(sql`CASE WHEN ${leaveRequests.status} = 'rejected' THEN 1 END`),
         total: count(),
-      })
-      .from(leaveRequests)
-      .where(
-        and(
+      }).from(leaveRequests)
+        .where(and(
           sql`${leaveRequests.startDate} >= ${today.getTime()}`,
           sql`${leaveRequests.startDate} < ${tomorrow.getTime()}`
-        )
-      );
+        )),
 
-    // Total pending leaves (all time)
-    const [pendingResult] = await db
-      .select({ pending: count() })
-      .from(leaveRequests)
-      .where(eq(leaveRequests.status, 'pending'));
+      db.select({ pending: count() })
+        .from(leaveRequests)
+        .where(eq(leaveRequests.status, 'pending')),
 
-    // Recent leave requests (last 5)
-    const recentLeaves = await db
-      .select({
+      db.select({
         id: leaveRequests.id,
         employeeName: employees.fullName,
         branchName: branches.name,
@@ -113,12 +92,24 @@ dashboardRoutes.get('/superadmin', async (c) => {
         totalDays: leaveRequests.totalDays,
         status: leaveRequests.status,
         submittedAt: leaveRequests.submittedAt,
-      })
-      .from(leaveRequests)
-      .innerJoin(employees, eq(leaveRequests.employeeId, employees.id))
-      .innerJoin(branches, eq(leaveRequests.branchId, branches.id))
-      .orderBy(desc(leaveRequests.submittedAt))
-      .limit(5);
+      }).from(leaveRequests)
+        .innerJoin(employees, eq(leaveRequests.employeeId, employees.id))
+        .innerJoin(branches, eq(leaveRequests.branchId, branches.id))
+        .orderBy(desc(leaveRequests.submittedAt))
+        .limit(5),
+    ]);
+
+    const [totalEmployeesRow] = totalResult;
+    const totalEmployees = totalEmployeesRow?.total || 0;
+    const activeEmployees = totalEmployeesRow?.active || 0;
+
+    const employeesByBranchWithInactive = employeesByBranch.map((b) => ({
+      ...b,
+      inactive: b.total - b.active,
+    }));
+
+    const todayLeaveRow = todayLeave[0];
+    const pendingRow = pendingResult[0];
 
     const recentLeaveRequests = recentLeaves.map((l) => ({
       ...l,
@@ -172,10 +163,13 @@ dashboardRoutes.get('/admin', async (c) => {
 
     if (!branchId) {
       return c.json({
-        success: false,
-        error: 'Branch tidak ditemukan',
-        statusCode: HTTP_STATUS.BAD_REQUEST,
-      }, HTTP_STATUS.BAD_REQUEST as any);
+        success: true,
+        data: {
+          recentLeaves: [],
+          employeesSummary: [],
+          pendingLeaveCount: 0,
+        },
+      });
     }
 
     const db: Database = (c as any).get('db') || createDatabase(c.env.DB);

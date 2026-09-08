@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
-import { cors } from 'hono/cors';
 import { getCookie } from 'hono/cookie';
+import { corsMiddleware } from './middleware/cors';
 import { authRoutes } from './modules/auth/auth.controller';
 import { dashboardRoutes } from './modules/dashboard/dashboard.controller';
 import { branchRoutes } from './modules/branches/branches.controller';
@@ -13,17 +13,14 @@ import { rateLimit } from './middleware/rate-limit';
 type Bindings = {
   DB: D1Database;
   JWT_SECRET: string;
+  CORS_ORIGINS: string;
 };
 
 const app = new Hono<{ Bindings: Bindings }>();
 
-app.use('*', cors({
-  origin: '*',
-  credentials: true,
-}));
-
+app.use('*', corsMiddleware);
 app.use('*', errorHandler);
-app.use('/api/auth/*', rateLimit);
+app.use('/api/*', rateLimit);
 
 app.get('/api', (c) => {
   return c.json({

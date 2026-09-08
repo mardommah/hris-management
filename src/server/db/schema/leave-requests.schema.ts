@@ -30,6 +30,8 @@ export const leaveRequests = sqliteTable('leave_requests', {
   branchIdIdx: index('leave_requests_branch_id_idx').on(table.branchId),
   statusIdx: index('leave_requests_status_idx').on(table.status),
   submittedAtIdx: index('leave_requests_submitted_at_idx').on(table.submittedAt),
+  startDateIdx: index('leave_requests_start_date_idx').on(table.startDate),
+  endDateIdx: index('leave_requests_end_date_idx').on(table.endDate),
 }));
 
 // Leave request relations

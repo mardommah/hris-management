@@ -82,7 +82,7 @@ db-seed:
 deploy:
 	@echo "Deploying to Cloudflare Pages..."
 	bun run build:client
-	export $$(grep -v '^#' .env | xargs) && bun x wrangler pages deploy dist --project-name=neohris --branch=main
+	export $$(grep -v '^#' .env | xargs) && bun x wrangler pages deploy dist --project-name=skage-hris --branch=main
 
 deploy-db:
 	@echo "⚠️  Running database migrations on REMOTE — requires explicit approval"

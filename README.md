@@ -82,7 +82,7 @@ neohris/
 1. **Clone repository**
    ```bash
    git clone <repository-url>
-   cd neohris
+    cd neohris
    ```
 
 2. **Install dependencies**
@@ -98,8 +98,8 @@ neohris/
 
 4. **Setup Cloudflare**
    - Login to Cloudflare dashboard
-   - Create D1 database: `neohris-db`
-   - Create R2 bucket: `neohris-files`
+    - Create D1 database: `neohris-db`
+    - Create R2 bucket: `neohris-files`
    - Update `wrangler.toml` with your IDs
 
 ### Development

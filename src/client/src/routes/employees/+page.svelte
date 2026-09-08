@@ -151,7 +151,7 @@
 </script>
 
 <svelte:head>
-  <title>Karyawan - NeoHRIS</title>
+  <title>Karyawan - SKAGE HRIS</title>
 </svelte:head>
 
 <div class="space-y-6">
@@ -238,8 +238,10 @@
                     <StatusBadge status={emp.isActive ? 'active' : 'inactive'} />
                   </td>
                   <td class="px-6 py-4 text-right text-sm space-x-2">
-                    <button class="text-primary-600 hover:text-primary-800" onclick={() => openEdit(emp)}>Edit</button>
-                    <button class="text-red-600 hover:text-red-800" onclick={() => handleDelete(emp.id)}>Hapus</button>
+                    {#if $isSuperAdmin}
+                      <button class="text-primary-600 hover:text-primary-800" onclick={() => openEdit(emp)}>Edit</button>
+                      <button class="text-red-600 hover:text-red-800" onclick={() => handleDelete(emp.id)}>Hapus</button>
+                    {/if}
                   </td>
                 </tr>
               {/each}

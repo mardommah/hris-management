@@ -3,6 +3,10 @@
 /**
  * Database seeding script for NeoHRIS
  * Generates SQL and executes via wrangler d1
+ *
+ * Environment variables:
+ *   SEED_PASSWORD - Default password for all created users (default: Admin123!)
+ *   Example: SEED_PASSWORD=MySecurePass123! bun run scripts/seed.ts
  */
 
 import { execSync } from 'child_process';
@@ -25,9 +29,12 @@ function escapeSQL(value: string): string {
 async function generateSeedSQL(): Promise<string> {
   const statements: string[] = [];
 
+  // Read passwords from environment or use defaults for local dev only
+  const defaultPassword = process.env.SEED_PASSWORD || 'Admin123!';
+
   // 1. SuperAdmin (without branch_id because of circular dependency)
   const superadminId = uuid();
-  const superadminHash = hashPassword('Admin123!');
+  const superadminHash = hashPassword(defaultPassword);
   statements.push(
     `INSERT INTO users (id, email, password_hash, role, branch_id, is_active, created_at, updated_at) VALUES ('${superadminId}', 'superadmin@neohris.com', '${escapeSQL(superadminHash)}', 'superadmin', NULL, 1, ${Date.now()}, ${Date.now()});`
   );
@@ -46,7 +53,7 @@ async function generateSeedSQL(): Promise<string> {
   }
 
   // 3. Admin users (now branches exist)
-  const adminHash = hashPassword('Admin123!');
+  const adminHash = hashPassword(defaultPassword);
   for (const b of branches) {
     statements.push(
       `INSERT INTO users (id, email, password_hash, role, branch_id, is_active, created_at, updated_at) VALUES ('${uuid()}', 'admin.${b.code.toLowerCase()}@neohris.com', '${escapeSQL(adminHash)}', 'admin', '${b.id}', 1, ${Date.now()}, ${Date.now()});`
@@ -124,7 +131,7 @@ async function main() {
     execSync(`npx wrangler d1 execute neohris-db --file=${tmpFile}${remoteFlag}`, { stdio: 'inherit' });
     console.log('\n✅ Database seeding completed!');
     console.log('\n📊 Summary:');
-    console.log('   SuperAdmin: 1 (superadmin@neohris.com / Admin123!)');
+    console.log('   SuperAdmin: 1 (superadmin@neohris.com)');
     console.log('   Branches: 3');
     console.log('   Admin Users: 3');
     console.log('   Employees: 12');

@@ -106,9 +106,9 @@
         <!-- Logo -->
         <div class="flex items-center justify-center h-16 border-b border-gray-200">
           {#if $sidebarCollapsed}
-            <span class="text-lg font-bold text-primary-600">N</span>
+            <span class="text-lg font-bold text-primary-600">S</span>
           {:else}
-            <h1 class="text-xl font-bold text-primary-600">NeoHRIS</h1>
+            <h1 class="text-xl font-bold text-primary-600">SKAGE HRIS</h1>
           {/if}
         </div>
 

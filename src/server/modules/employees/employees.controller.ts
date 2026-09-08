@@ -374,7 +374,7 @@ employeeRoutes.post('/', async (c) => {
   }
 });
 
-// PUT /employees/:id - Update employee
+// PUT /employees/:id - Update employee (superadmin only)
 employeeRoutes.put('/:id', async (c) => {
   try {
     const db: Database = (c as any).get('db') || createDatabase(c.env.DB);
@@ -383,19 +383,13 @@ employeeRoutes.put('/:id', async (c) => {
     const body = await c.req.json();
     const { fullName, email, phone, gender, position, employmentStatus, joinDate, branchId, leaveQuota, isActive } = body;
 
-    // Only superadmin can update all fields
+    // Only superadmin can update employees
     if (payload.role !== 'superadmin') {
-      // Non-superadmin can only update limited fields
-      const allowedFields = ['fullName', 'phone', 'position'];
-      const requestedFields = Object.keys(body).filter(k => body[k] !== undefined);
-      const disallowed = requestedFields.filter(k => !allowedFields.includes(k));
-      if (disallowed.length > 0) {
-        return c.json({
-          success: false,
-          error: 'Hanya superadmin yang dapat mengubah field tersebut',
-          statusCode: HTTP_STATUS.FORBIDDEN,
-        }, HTTP_STATUS.FORBIDDEN as any);
-      }
+      return c.json({
+        success: false,
+        error: 'Hanya superadmin yang dapat mengubah data karyawan',
+        statusCode: HTTP_STATUS.FORBIDDEN,
+      }, HTTP_STATUS.FORBIDDEN as any);
     }
 
     // Email format validation
@@ -451,15 +445,6 @@ employeeRoutes.put('/:id', async (c) => {
       }, HTTP_STATUS.NOT_FOUND as any);
     }
 
-    // Admin can only update employees in their own branch
-    if (payload.role === 'admin' && payload.branchId && existing.branchId !== payload.branchId) {
-      return c.json({
-        success: false,
-        error: 'Admin hanya dapat mengupdate karyawan di cabang sendiri',
-        statusCode: HTTP_STATUS.FORBIDDEN,
-      }, HTTP_STATUS.FORBIDDEN as any);
-    }
-
     // Check duplicate email when updating
     if (email !== undefined) {
       const [existingEmail] = await db
@@ -505,12 +490,21 @@ employeeRoutes.put('/:id', async (c) => {
   }
 });
 
-// DELETE /employees/:id - Delete employee
+// DELETE /employees/:id - Delete employee (superadmin only)
 employeeRoutes.delete('/:id', async (c) => {
   try {
     const db: Database = (c as any).get('db') || createDatabase(c.env.DB);
     const payload = (c as any).get('jwtPayload');
     const id = c.req.param('id');
+
+    // Only superadmin can delete employees
+    if (payload.role !== 'superadmin') {
+      return c.json({
+        success: false,
+        error: 'Hanya superadmin yang dapat menghapus karyawan',
+        statusCode: HTTP_STATUS.FORBIDDEN,
+      }, HTTP_STATUS.FORBIDDEN as any);
+    }
 
     const [existing] = await db
       .select({ id: employees.id, branchId: employees.branchId })
@@ -524,15 +518,6 @@ employeeRoutes.delete('/:id', async (c) => {
         error: 'Karyawan tidak ditemukan',
         statusCode: HTTP_STATUS.NOT_FOUND,
       }, HTTP_STATUS.NOT_FOUND as any);
-    }
-
-    // Admin can only delete employees in their own branch
-    if (payload.role === 'admin' && payload.branchId && existing.branchId !== payload.branchId) {
-      return c.json({
-        success: false,
-        error: 'Admin hanya dapat menghapus karyawan di cabang sendiri',
-        statusCode: HTTP_STATUS.FORBIDDEN,
-      }, HTTP_STATUS.FORBIDDEN as any);
     }
 
     await db.delete(employees).where(eq(employees.id, id));

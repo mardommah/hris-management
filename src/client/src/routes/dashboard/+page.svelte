@@ -47,7 +47,7 @@
 </script>
 
 <svelte:head>
-  <title>Dashboard - NeoHRIS</title>
+  <title>Dashboard - SKAGE HRIS</title>
 </svelte:head>
 
 <div class="space-y-6">
@@ -187,65 +187,77 @@
 
   {:else if adminData}
     <!-- Admin Dashboard -->
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+    {#if adminData.employeesSummary.length === 0 && adminData.pendingLeaveCount === 0 && adminData.recentLeaves.length === 0}
       <Card>
-        <div class="text-center">
-          <p class="text-3xl font-bold text-primary-600">{adminData.employeesSummary.length}</p>
-          <p class="text-sm text-gray-600 mt-1">Total Karyawan</p>
+        <div class="text-center py-8">
+          <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+          </svg>
+          <h3 class="mt-2 text-sm font-medium text-gray-900">Tidak ada data</h3>
+          <p class="mt-1 text-sm text-gray-500">Belum ada data karyawan atau pengajuan cuti di cabang Anda.</p>
         </div>
       </Card>
-      <Card>
-        <div class="text-center">
-          <p class="text-3xl font-bold text-yellow-600">
-            {adminData.pendingLeaveCount}
-          </p>
-          <p class="text-sm text-gray-600 mt-1">Menunggu Persetujuan</p>
-        </div>
-      </Card>
-      <Card>
-        <div class="text-center">
-          <p class="text-3xl font-bold text-green-600">
-            {adminData.employeesSummary.reduce((acc, e) => acc + e.approved, 0)}
-          </p>
-          <p class="text-sm text-gray-600 mt-1">Cuti Disetujui</p>
-        </div>
-      </Card>
-      <Card>
-        <div class="text-center">
-          <p class="text-3xl font-bold text-red-600">
-            {adminData.employeesSummary.reduce((acc, e) => acc + e.rejected, 0)}
-          </p>
-          <p class="text-sm text-gray-600 mt-1">Cuti Ditolak</p>
-        </div>
-      </Card>
-    </div>
-
-    <Card title="Pengajuan Cuti Terbaru">
-      <div class="overflow-x-auto">
-        <table class="min-w-full divide-y divide-gray-200">
-          <thead class="bg-gray-50">
-            <tr>
-              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Karyawan</th>
-              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Posisi</th>
-              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Tanggal</th>
-              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Hari</th>
-              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
-            </tr>
-          </thead>
-          <tbody class="bg-white divide-y divide-gray-200">
-            {#each adminData.recentLeaves as leave}
-              <tr>
-                <td class="px-6 py-4 text-sm text-gray-900">{leave.employeeName}</td>
-                <td class="px-6 py-4 text-sm text-gray-900">{leave.position}</td>
-                <td class="px-6 py-4 text-sm text-gray-900">{formatDate(leave.startDate)}</td>
-                <td class="px-6 py-4 text-sm text-gray-900">{leave.totalDays} hari</td>
-                <td class="px-6 py-4"><StatusBadge status={leave.status as any} /></td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
+    {:else}
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card>
+          <div class="text-center">
+            <p class="text-3xl font-bold text-primary-600">{adminData.employeesSummary.length}</p>
+            <p class="text-sm text-gray-600 mt-1">Total Karyawan</p>
+          </div>
+        </Card>
+        <Card>
+          <div class="text-center">
+            <p class="text-3xl font-bold text-yellow-600">
+              {adminData.pendingLeaveCount}
+            </p>
+            <p class="text-sm text-gray-600 mt-1">Menunggu Persetujuan</p>
+          </div>
+        </Card>
+        <Card>
+          <div class="text-center">
+            <p class="text-3xl font-bold text-green-600">
+              {adminData.employeesSummary.reduce((acc, e) => acc + e.approved, 0)}
+            </p>
+            <p class="text-sm text-gray-600 mt-1">Cuti Disetujui</p>
+          </div>
+        </Card>
+        <Card>
+          <div class="text-center">
+            <p class="text-3xl font-bold text-red-600">
+              {adminData.employeesSummary.reduce((acc, e) => acc + e.rejected, 0)}
+            </p>
+            <p class="text-sm text-gray-600 mt-1">Cuti Ditolak</p>
+          </div>
+        </Card>
       </div>
-    </Card>
+
+      <Card title="Pengajuan Cuti Terbaru">
+        <div class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-gray-200">
+            <thead class="bg-gray-50">
+              <tr>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Karyawan</th>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Posisi</th>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Tanggal</th>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Hari</th>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
+              </tr>
+            </thead>
+            <tbody class="bg-white divide-y divide-gray-200">
+              {#each adminData.recentLeaves as leave}
+                <tr>
+                  <td class="px-6 py-4 text-sm text-gray-900">{leave.employeeName}</td>
+                  <td class="px-6 py-4 text-sm text-gray-900">{leave.position}</td>
+                  <td class="px-6 py-4 text-sm text-gray-900">{formatDate(leave.startDate)}</td>
+                  <td class="px-6 py-4 text-sm text-gray-900">{leave.totalDays} hari</td>
+                  <td class="px-6 py-4"><StatusBadge status={leave.status as any} /></td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    {/if}
   {:else}
     <Card>
       <p class="text-center text-gray-500">Tidak ada data dashboard</p>
