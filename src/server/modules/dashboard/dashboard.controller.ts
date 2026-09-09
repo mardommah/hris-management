@@ -60,14 +60,17 @@ dashboardRoutes.get('/superadmin', async (c) => {
         parttime: count(sql`CASE WHEN ${employees.employmentStatus} = 'parttime' THEN 1 END`),
       }).from(employees),
 
+      // Driven from branches with a LEFT JOIN so branches without employees still
+      // show up (an inner join from employees hid them and undercounted total cabang)
       db.select({
         branchId: branches.id,
         branchName: branches.name,
-        total: count(),
+        total: count(employees.id),
         active: count(sql`CASE WHEN ${employees.isActive} = 1 THEN 1 END`),
-      }).from(employees)
-        .innerJoin(branches, eq(employees.branchId, branches.id))
-        .groupBy(branches.id, branches.name),
+      }).from(branches)
+        .leftJoin(employees, eq(employees.branchId, branches.id))
+        .groupBy(branches.id, branches.name)
+        .orderBy(branches.name),
 
       db.select({
         pending: count(sql`CASE WHEN ${leaveRequests.status} = 'pending' THEN 1 END`),

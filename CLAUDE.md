@@ -77,6 +77,11 @@
 - `employees.leaveUsed + leave.totalDays` → `sql\`${employees.leaveUsed} + ${leave.totalDays}\`
 - Alasan: operator `+` di Drizzle column reference akan call `.toString()` → `[object Object]`
 
+### Dashboard Total Cabang Bug Fix
+- Card "Total Cabang" di dashboard superadmin baca `dashData.employeesByBranch.length` (frontend), sedangkan query-nya `FROM employees INNER JOIN branches` → cabang yang belum punya karyawan gak pernah muncul → total cabang kurang
+- Fix di `dashboard.controller.ts`: query dibalik jadi `FROM branches LEFT JOIN employees`, `total: count(employees.id)` (BUKAN `count()` — `COUNT(*)` ngitung 1 untuk cabang kosong karena row LEFT JOIN tetap ada), plus `orderBy(branches.name)`
+- Efek samping bagus: tabel "Karyawan per Cabang" sekarang nampilin cabang kosong dengan angka 0
+
 ### Dashboard Stats Destructuring Bug Fix
 - `Promise.all` dari beberapa `db.select()` return array of rows, bukan single row — harus destructure dulu (`const [row] = result`) sebelum akses field
 - Bug lama di `dashboard.controller.ts` (`GET /dashboard/superadmin`): response JSON baca `.male`/`.female`/`.permanent`/dst langsung dari variabel array (`totalResult`) padahal row-nya udah didestructure ke `totalEmployeesRow` — array gak punya property itu jadi selalu `undefined` → fallback `|| 0` bikin chart "Distribusi Gender" & "Status Karyawan" selalu nol walau data DB benar. Sama juga kejadian di `dailyLeave` (pakai `todayLeave`/`pendingResult` array, bukan `todayLeaveRow`/`pendingRow`)
@@ -88,11 +93,13 @@
 - Fitur: filter by label + description, keyboard (ArrowUp/Down/Enter/Escape), highlight opsi terpilih, dropdown nutup lewat `onfocusout` + delay 120ms biar klik opsi kebaca duluan
 - Input tampil label opsi terpilih saat tertutup, jadi query pas dibuka (`display` derived dari `open`)
 - Required: pakai `required={required && !value}` di input yang kelihatan — JANGAN pakai hidden input `required`, browser bakal error "invalid form control is not focusable" dan submit gagal diam-diam
-- Dipakai di form Tambah/Edit Karyawan untuk Gender, Status Karyawan, dan Cabang (cabang nampilin kode sebagai description, bisa dicari by nama atau kode)
+- Dipakai di form Ajukan Cuti (pilih karyawan, label `nama - cabang`, NIK + posisi jadi description) dan form Tambah/Edit Karyawan untuk Gender, Status Karyawan, dan Cabang (cabang nampilin kode sebagai description, bisa dicari by nama atau kode)
 - **Dropdown di-portal ke `document.body` + `position: fixed`** — kalau pakai `absolute` di dalam modal, list ketutup sama `max-h-[90vh] overflow-y-auto` di `Modal.svelte`
 - Posisi dihitung dari `getBoundingClientRect()` input, auto flip ke atas kalau ruang bawah kurang, dan di-update lewat listener `scroll` (capture phase, biar scroll modal ikut) + `resize`
 - `z-[60]` supaya di atas modal (`z-50`); tutup lewat `window onmousedown` (cek target bukan input/menu), bukan `focusout`
 - Escape saat dropdown kebuka di-`stopPropagation()` — kalau enggak, modal ikut ketutup
+- Combobox manual lama di `leaves/+page.svelte` (`employeeSearch`/`showEmployeeDropdown`/`filteredEmployees`) udah dibuang, diganti komponen ini
+- Catatan: dropdown karyawan di halaman Cuti masih ambil `employeeStore.load({ limit: 100 })` — kalau karyawan lebih dari 100, perlu server-side search
 
 ### CSV Import Template + Petunjuk Pengisian
 - `CsvImportModal.svelte` punya prop `columnHelp: { column, description, example }[]`
@@ -100,7 +107,12 @@
 - Importer backend (`employees` & `branches`) skip baris yang diawali `#` → template bisa langsung diimport tanpa dibersihkan
 - Konsekuensi: nomor baris di pesan error dihitung setelah baris `#` dibuang, jadi bisa beda dari nomor baris di file asli
 - Nilai enum yang valid: `gender` = `male|female`, `employment_status` = `pkwtt|pkwt|trainee|parttime`, `join_date` = `YYYY-MM-DD`, `branch_code` = `branches.code`
-- **Belum ada validasi enum di importer** — nilai asal masih masuk DB mentah (cast `as 'permanent' | 'contract' | 'internship'` di `employees.controller.ts` juga salah, enum-nya bukan itu)
+- Importer karyawan sekarang validasi + normalisasi (`employees.controller.ts`, konstanta `GENDER_ALIASES` & `EMPLOYMENT_STATUS_ALIASES` di atas route import):
+  - `gender`: `pria|laki-laki|laki|l|m|male` → `male`, `wanita|perempuan|p|f|female` → `female`. Gak dikenali = baris ditolak dengan pesan jelas
+  - `employment_status`: `pkwtt|tetap|permanent`, `pkwt|kontrak|contract`, `trainee|training|magang|internship`, `parttime|part time|part-time|paruh waktu`
+  - `join_date`: ditolak kalau `new Date()` NaN
+  - `leave_quota`: kolom **opsional**, angka bulat >= 0, kosong = default 12
+- Cast lama `as 'permanent' | 'contract' | 'internship'` udah dibuang (enum sebenarnya `pkwtt|pkwt|trainee|parttime`)
 
 ### Hapus Riwayat Cuti (Superadmin)
 - Endpoint: `DELETE /api/leaves/:id` — guard `payload.role !== 'superadmin'` di controller (`leave.controller.ts`), bukan di `app.ts`
@@ -108,6 +120,12 @@
 - Kalau status `approved`, `employees.leaveUsed` dikembalikan: `sql\`MAX(${employees.leaveUsed} - ${leave.totalDays}, 0)\`` (SQLite `MAX(a,b)` = scalar max, clamp biar gak negatif)
 - Frontend: `leaveService.delete()` → `leaveStore.remove()` → tombol "Hapus" di tabel + "Hapus Riwayat" di detail modal, keduanya di-gate `{#if $isSuperAdmin}`
 - Modal konfirmasi kasih peringatan kalau cuti approved (kuota bakal balik)
+
+### Dashboard Tabel Cabang: Scroll + Pagination
+- Tabel "Karyawan per Cabang" (`dashboard/+page.svelte`): container `overflow-y-auto max-h-80` + `thead` `sticky top-0 z-10`, plus pagination client-side 5 baris/halaman (`BRANCH_PAGE_SIZE`)
+- Pagination pakai `branchPage` state + `branchCurrentPage` derived yang di-clamp ke `branchTotalPages` — jaga-jaga data mengecil setelah reload, page gak nyangkut di luar range
+- Kontrol pagination cuma dirender kalau `branchRows.length > BRANCH_PAGE_SIZE`
+- Tabel "Pengajuan Cuti Terbaru" dibatasi `RECENT_LEAVE_LIMIT = 5` di frontend (backend `dashboard.controller.ts` sudah `.limit(5)`, ini guard dobel untuk superadmin & admin)
 
 ### Delete Admin FK Bug Fix
 - `DELETE /api/admins/:id` return 500 — 3 FK nunjuk `users.id` dengan `ON DELETE no action`: `branches.created_by` (NOT NULL), `leave_requests.reviewed_by` (nullable), `leave_history.changed_by` (NOT NULL)

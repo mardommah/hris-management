@@ -550,6 +550,19 @@ employeeRoutes.delete('/:id', async (c) => {
 });
 
 // POST /employees/import - Import employees from CSV
+// CSV accepts Indonesian and English labels for these enums
+const GENDER_ALIASES: Record<string, 'male' | 'female'> = {
+  male: 'male', m: 'male', l: 'male', pria: 'male', 'laki-laki': 'male', laki: 'male', 'laki laki': 'male',
+  female: 'female', f: 'female', p: 'female', wanita: 'female', perempuan: 'female',
+};
+
+const EMPLOYMENT_STATUS_ALIASES: Record<string, 'pkwtt' | 'pkwt' | 'trainee' | 'parttime'> = {
+  pkwtt: 'pkwtt', tetap: 'pkwtt', permanent: 'pkwtt',
+  pkwt: 'pkwt', kontrak: 'pkwt', contract: 'pkwt',
+  trainee: 'trainee', training: 'trainee', magang: 'trainee', internship: 'trainee',
+  parttime: 'parttime', 'part time': 'parttime', 'part-time': 'parttime', paruhwaktu: 'parttime', 'paruh waktu': 'parttime',
+};
+
 employeeRoutes.post('/import', async (c) => {
   try {
     const db: Database = (c as any).get('db') || createDatabase(c.env.DB);
@@ -648,6 +661,35 @@ employeeRoutes.post('/import', async (c) => {
           continue;
         }
 
+        const gender = GENDER_ALIASES[row.gender.toLowerCase()];
+        if (!gender) {
+          errors.push({ row: i + 1, error: `Gender "${row.gender}" tidak dikenali. Isi pria/wanita (atau male/female)` });
+          continue;
+        }
+
+        const employmentStatus = EMPLOYMENT_STATUS_ALIASES[row.employment_status.toLowerCase()];
+        if (!employmentStatus) {
+          errors.push({ row: i + 1, error: `Status karyawan "${row.employment_status}" tidak dikenali. Isi pkwtt/pkwt/trainee/parttime` });
+          continue;
+        }
+
+        const joinDate = new Date(row.join_date);
+        if (isNaN(joinDate.getTime())) {
+          errors.push({ row: i + 1, error: `Tanggal masuk "${row.join_date}" tidak valid. Pakai format YYYY-MM-DD` });
+          continue;
+        }
+
+        // leave_quota is optional - blank falls back to the default 12 days
+        let leaveQuota = 12;
+        if (row.leave_quota) {
+          const parsed = Number(row.leave_quota);
+          if (!Number.isInteger(parsed) || parsed < 0) {
+            errors.push({ row: i + 1, error: `Kuota cuti "${row.leave_quota}" tidak valid. Isi angka bulat >= 0` });
+            continue;
+          }
+          leaveQuota = parsed;
+        }
+
         const id = crypto.randomUUID();
         const now = new Date();
 
@@ -658,11 +700,11 @@ employeeRoutes.post('/import', async (c) => {
           fullName: row.full_name,
           email: row.email,
           phone: row.phone,
-          gender: row.gender as 'male' | 'female',
+          gender,
           position: row.position,
-          employmentStatus: row.employment_status as 'permanent' | 'contract' | 'internship',
-          joinDate: new Date(row.join_date),
-          leaveQuota: 12,
+          employmentStatus,
+          joinDate,
+          leaveQuota,
           leaveUsed: 0,
           isActive: true,
           createdAt: now,

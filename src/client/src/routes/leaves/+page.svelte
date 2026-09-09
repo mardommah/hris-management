@@ -13,6 +13,7 @@
   import Input from '$lib/components/ui/Input.svelte';
   import Pagination from '$lib/components/ui/Pagination.svelte';
   import DateInput from '$lib/components/ui/DateInput.svelte';
+  import SearchableSelect from '$lib/components/ui/SearchableSelect.svelte';
   import type { LeaveRequest, LeaveStatus } from '$lib/services/leave.service';
   import { onMount } from 'svelte';
 
@@ -32,8 +33,6 @@
   let submitting = $state(false);
   let search = $state('');
   let activeFilters = $state<Record<string, any>>({});
-  let employeeSearch = $state('');
-  let showEmployeeDropdown = $state(false);
 
   let filterConfig = $derived([
     { key: 'startDate', label: 'Dari Tanggal', type: 'date' as const },
@@ -60,13 +59,13 @@
     return `${day}/${month}/${year}`;
   }
 
-  let filteredEmployees = $derived(
-    employeeSearch
-      ? $employeeStore.items.filter(e => 
-          e.fullName.toLowerCase().includes(employeeSearch.toLowerCase()) ||
-          e.employeeCode.toLowerCase().includes(employeeSearch.toLowerCase())
-        )
-      : $employeeStore.items
+  // Label follows "nama - cabang"; NIK and position stay searchable via description
+  let employeeOptions = $derived(
+    $employeeStore.items.map(e => ({
+      value: e.id,
+      label: `${e.fullName} - ${e.branchName || '-'}`,
+      description: `${e.employeeCode}${e.position ? ` - ${e.position}` : ''}`,
+    }))
   );
 
   onMount(() => {
@@ -124,21 +123,11 @@
       reason: '',
     };
     selectedEmployee = null;
-    employeeSearch = '';
-    showEmployeeDropdown = false;
     showCreateModal = true;
   }
 
-  function selectEmployee(emp: any) {
-    leaveForm.employeeId = emp.id;
-    selectedEmployee = emp;
-    employeeSearch = emp.fullName;
-    showEmployeeDropdown = false;
-  }
-
-  function handleEmployeeChange() {
-    const emp = $employeeStore.items.find(e => e.id === leaveForm.employeeId);
-    selectedEmployee = emp || null;
+  function handleEmployeeChange(id: string) {
+    selectedEmployee = $employeeStore.items.find(e => e.id === id) || null;
   }
 
   function getLeaveRemaining(): number {
@@ -511,35 +500,15 @@
 <!-- Create Leave Modal -->
 <Modal open={showCreateModal} title="Ajukan Pengajuan Cuti" onClose={() => showCreateModal = false}>
   <form onsubmit={handleSubmitLeave} class="space-y-4">
-    <div>
-      <label class="block text-sm font-medium text-gray-700 mb-1">Karyawan *</label>
-      <div class="relative">
-        <input
-          type="text"
-          class="block w-full rounded-lg border border-gray-300 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary-500"
-          placeholder="Ketik nama atau NIK karyawan..."
-          bind:value={employeeSearch}
-          onfocus={() => showEmployeeDropdown = true}
-          oninput={() => showEmployeeDropdown = true}
-          required={!selectedEmployee}
-        />
-        {#if showEmployeeDropdown && filteredEmployees.length > 0}
-          <div class="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded-lg shadow-lg max-h-60 overflow-y-auto">
-            {#each filteredEmployees as emp}
-              <button
-                type="button"
-                class="w-full px-4 py-2 text-left hover:bg-gray-100 {leaveForm.employeeId === emp.id ? 'bg-primary-50' : ''}"
-                onclick={() => selectEmployee(emp)}
-              >
-                <div class="font-medium">{emp.fullName}</div>
-                <div class="text-sm text-gray-500">{emp.employeeCode} - {emp.position}</div>
-              </button>
-            {/each}
-          </div>
-        {/if}
-      </div>
-      <input type="hidden" bind:value={leaveForm.employeeId} required />
-    </div>
+    <SearchableSelect
+      label="Karyawan"
+      bind:value={leaveForm.employeeId}
+      options={employeeOptions}
+      placeholder="Ketik nama, NIK, atau cabang..."
+      emptyText="Karyawan tidak ditemukan"
+      onChange={handleEmployeeChange}
+      required
+    />
 
     {#if selectedEmployee}
       <div class="bg-gray-50 rounded-lg p-3">

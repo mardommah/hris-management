@@ -15,6 +15,18 @@
   const user = $derived($authStore.user);
   const isSuperAdmin = $derived(user?.role === 'superadmin');
 
+  const BRANCH_PAGE_SIZE = 5;
+  const RECENT_LEAVE_LIMIT = 5;
+  let branchPage = $state(1);
+
+  const branchRows = $derived(dashData?.employeesByBranch ?? []);
+  const branchTotalPages = $derived(Math.max(1, Math.ceil(branchRows.length / BRANCH_PAGE_SIZE)));
+  // clamp kalau data berubah (mis. reload) dan page sekarang kelewat
+  const branchCurrentPage = $derived(Math.min(branchPage, branchTotalPages));
+  const branchPageRows = $derived(
+    branchRows.slice((branchCurrentPage - 1) * BRANCH_PAGE_SIZE, branchCurrentPage * BRANCH_PAGE_SIZE)
+  );
+
   function formatDate(dateStr: string): string {
     if (!dateStr) return '-';
     const d = new Date(dateStr);
@@ -134,9 +146,9 @@
     </div>
 
     <Card title="Karyawan per Cabang">
-      <div class="overflow-x-auto">
+      <div class="overflow-x-auto overflow-y-auto max-h-80">
         <table class="min-w-full divide-y divide-gray-200">
-          <thead class="bg-gray-50">
+          <thead class="bg-gray-50 sticky top-0 z-10">
             <tr>
               <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Cabang</th>
               <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Total</th>
@@ -145,7 +157,7 @@
             </tr>
           </thead>
           <tbody class="bg-white divide-y divide-gray-200">
-            {#each dashData.employeesByBranch as branch}
+            {#each branchPageRows as branch}
               <tr>
                 <td class="px-6 py-4 text-sm text-gray-900">{branch.branchName}</td>
                 <td class="px-6 py-4 text-sm text-gray-900">{branch.total}</td>
@@ -153,9 +165,42 @@
                 <td class="px-6 py-4 text-sm text-red-600">{branch.inactive}</td>
               </tr>
             {/each}
+            {#if branchPageRows.length === 0}
+              <tr>
+                <td colspan="4" class="px-6 py-4 text-sm text-center text-gray-500">Belum ada cabang</td>
+              </tr>
+            {/if}
           </tbody>
         </table>
       </div>
+
+      {#if branchRows.length > BRANCH_PAGE_SIZE}
+        <div class="flex items-center justify-between border-t border-gray-200 pt-3 mt-3">
+          <p class="text-sm text-gray-600">
+            {(branchCurrentPage - 1) * BRANCH_PAGE_SIZE + 1}-{Math.min(branchCurrentPage * BRANCH_PAGE_SIZE, branchRows.length)}
+            dari {branchRows.length} cabang
+          </p>
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              class="px-3 py-1 text-sm border border-gray-300 rounded-md disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
+              disabled={branchCurrentPage <= 1}
+              onclick={() => (branchPage = branchCurrentPage - 1)}
+            >
+              Sebelumnya
+            </button>
+            <span class="text-sm text-gray-600">{branchCurrentPage} / {branchTotalPages}</span>
+            <button
+              type="button"
+              class="px-3 py-1 text-sm border border-gray-300 rounded-md disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
+              disabled={branchCurrentPage >= branchTotalPages}
+              onclick={() => (branchPage = branchCurrentPage + 1)}
+            >
+              Berikutnya
+            </button>
+          </div>
+        </div>
+      {/if}
     </Card>
 
     <Card title="Pengajuan Cuti Terbaru">
@@ -171,7 +216,7 @@
             </tr>
           </thead>
           <tbody class="bg-white divide-y divide-gray-200">
-            {#each dashData.recentLeaveRequests as leave}
+            {#each dashData.recentLeaveRequests.slice(0, RECENT_LEAVE_LIMIT) as leave}
               <tr>
                 <td class="px-6 py-4 text-sm text-gray-900">{leave.employeeName}</td>
                 <td class="px-6 py-4 text-sm text-gray-900">{leave.branchName}</td>
@@ -244,7 +289,7 @@
               </tr>
             </thead>
             <tbody class="bg-white divide-y divide-gray-200">
-              {#each adminData.recentLeaves as leave}
+              {#each adminData.recentLeaves.slice(0, RECENT_LEAVE_LIMIT) as leave}
                 <tr>
                   <td class="px-6 py-4 text-sm text-gray-900">{leave.employeeName}</td>
                   <td class="px-6 py-4 text-sm text-gray-900">{leave.position}</td>

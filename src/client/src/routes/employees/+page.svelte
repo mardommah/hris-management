@@ -159,6 +159,7 @@
   let headers = [
     { key: 'employeeCode', label: 'NIK' },
     { key: 'fullName', label: 'Nama' },
+    { key: 'branchName', label: 'Cabang' },
     { key: 'position', label: 'Posisi' },
     { key: 'gender', label: 'Gender' },
     { key: 'employmentStatus', label: 'Status' },
@@ -248,6 +249,7 @@
                 <tr class="hover:bg-gray-50">
                   <td class="px-6 py-4 text-sm font-mono text-gray-900">{emp.employeeCode}</td>
                   <td class="px-6 py-4 text-sm text-gray-900">{emp.fullName}</td>
+                  <td class="px-6 py-4 text-sm text-gray-900">{emp.branchName || '-'}</td>
                   <td class="px-6 py-4 text-sm text-gray-900">{emp.position}</td>
                   <td class="px-6 py-4 text-sm text-gray-900">{emp.gender === 'male' ? 'Laki-laki' : 'Perempuan'}</td>
                   <td class="px-6 py-4 text-sm text-gray-900 uppercase">{emp.employmentStatus}</td>
@@ -326,18 +328,19 @@
   open={showImportModal}
   title="Import Data Karyawan"
   requiredHeaders={['employee_code', 'full_name', 'email', 'phone', 'gender', 'position', 'employment_status', 'join_date', 'branch_code']}
-  templateHeaders={['employee_code', 'full_name', 'email', 'phone', 'gender', 'position', 'employment_status', 'join_date', 'branch_code']}
+  templateHeaders={['employee_code', 'full_name', 'email', 'phone', 'gender', 'position', 'employment_status', 'join_date', 'branch_code', 'leave_quota']}
   templateFileName="template-karyawan.csv"
   columnHelp={[
     { column: 'employee_code', description: 'NIK karyawan, bebas formatnya tapi harus unik', example: 'SKG007-001' },
     { column: 'full_name', description: 'Nama lengkap karyawan', example: 'Budi Santoso' },
     { column: 'email', description: 'Email karyawan, harus unik', example: 'budi@contoh.com' },
     { column: 'phone', description: 'Nomor HP aktif', example: '081234567890' },
-    { column: 'gender', description: 'Jenis kelamin. Isi male (Laki-laki) atau female (Perempuan)', example: 'male' },
+    { column: 'gender', description: 'Jenis kelamin. Isi pria atau wanita (male/female juga diterima)', example: 'pria' },
     { column: 'position', description: 'Jabatan karyawan', example: 'Staff' },
-    { column: 'employment_status', description: 'Status kerja: pkwtt, pkwt, trainee, atau parttime', example: 'pkwtt' },
+    { column: 'employment_status', description: 'Status kerja: pkwtt, pkwt, trainee, atau parttime (tetap/kontrak/magang juga diterima)', example: 'pkwtt' },
     { column: 'join_date', description: 'Tanggal masuk, format YYYY-MM-DD', example: '2024-01-15' },
     { column: 'branch_code', description: 'Kode cabang (kolom Kode di halaman Cabang), harus sudah terdaftar', example: 'SKG007' },
+    { column: 'leave_quota', description: 'Opsional. Kuota cuti per tahun dalam hari, angka bulat. Kosongkan untuk pakai default 12', example: '12' },
   ]}
   onImport={async (file) => {
     const response = await employeeStore.importCsv(file);
