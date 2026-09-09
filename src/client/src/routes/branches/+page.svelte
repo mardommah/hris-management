@@ -218,6 +218,12 @@
   requiredHeaders={['name', 'code', 'address', 'phone']}
   templateHeaders={['name', 'code', 'address', 'phone']}
   templateFileName="template-cabang.csv"
+  columnHelp={[
+    { column: 'name', description: 'Nama cabang', example: 'BANDANG' },
+    { column: 'code', description: 'Kode cabang, harus unik. Dipakai kolom branch_code saat import karyawan', example: 'SKG007' },
+    { column: 'address', description: 'Alamat cabang', example: 'Jl. Bandang No. 10' },
+    { column: 'phone', description: 'Nomor telepon cabang', example: '081234567890' },
+  ]}
   onImport={async (file) => {
     const response = await branchStore.importCsv(file);
     const result = response.data || { imported: 0, errors: [] };

@@ -13,6 +13,7 @@
   import Pagination from '$lib/components/ui/Pagination.svelte';
   import DateInput from '$lib/components/ui/DateInput.svelte';
   import CsvImportModal from '$lib/components/ui/CsvImportModal.svelte';
+  import SearchableSelect from '$lib/components/ui/SearchableSelect.svelte';
   import type { Employee } from '$lib/services/employee.service';
   import { onMount } from 'svelte';
 
@@ -22,6 +23,22 @@
   let editingEmployee = $state<Employee | null>(null);
   let search = $state('');
   let activeFilters = $state<Record<string, any>>({});
+
+  let genderOptions = [
+    { value: 'male', label: 'Laki-laki' },
+    { value: 'female', label: 'Perempuan' },
+  ];
+
+  let employmentStatusOptions = [
+    { value: 'pkwtt', label: 'PKWTT' },
+    { value: 'pkwt', label: 'PKWT' },
+    { value: 'trainee', label: 'Trainee' },
+    { value: 'parttime', label: 'Part Time' },
+  ];
+
+  let branchOptions = $derived(
+    $branchStore.items.map(b => ({ value: b.id, label: b.name, description: b.code }))
+  );
 
   let filterConfig = $derived([
     { key: 'isActive', label: 'Status', type: 'select' as const, options: [
@@ -268,36 +285,31 @@
       <Input label="Nama Lengkap" bind:value={form.fullName} required />
       <Input label="Email" type="email" bind:value={form.email} required placeholder="email@example.com" />
       <Input label="Telepon" bind:value={form.phone} required placeholder="08123456789" oninput={(val) => form.phone = val.replace(/[^0-9]/g, '')} />
-      <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1">Gender</label>
-        <select class="block w-full rounded-lg border border-gray-300 px-4 py-2" bind:value={form.gender}>
-          <option value="male">Laki-laki</option>
-          <option value="female">Perempuan</option>
-        </select>
-      </div>
+      <SearchableSelect
+        label="Gender"
+        bind:value={form.gender}
+        options={genderOptions}
+        placeholder="Pilih gender..."
+      />
       <Input label="Posisi" bind:value={form.position} required />
-      <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1">Status Karyawan</label>
-        <select class="block w-full rounded-lg border border-gray-300 px-4 py-2" bind:value={form.employmentStatus}>
-          <option value="pkwtt">PKWTT</option>
-          <option value="pkwt">PKWT</option>
-          <option value="trainee">Trainee</option>
-          <option value="parttime">Part Time</option>
-        </select>
-      </div>
+      <SearchableSelect
+        label="Status Karyawan"
+        bind:value={form.employmentStatus}
+        options={employmentStatusOptions}
+        placeholder="Pilih status karyawan..."
+      />
       <DateInput label="Tanggal Masuk" bind:value={form.joinDate} required />
       {#if $isAdmin}
         <input type="hidden" bind:value={form.branchId} />
       {:else}
-        <div>
-          <label class="block text-sm font-medium text-gray-700 mb-1">Cabang</label>
-          <select class="block w-full rounded-lg border border-gray-300 px-4 py-2" bind:value={form.branchId} required>
-            <option value="">Pilih Cabang</option>
-            {#each $branchStore.items as branch}
-              <option value={branch.id}>{branch.name}</option>
-            {/each}
-          </select>
-        </div>
+        <SearchableSelect
+          label="Cabang"
+          bind:value={form.branchId}
+          options={branchOptions}
+          placeholder="Cari nama atau kode cabang..."
+          emptyText="Cabang tidak ditemukan"
+          required
+        />
       {/if}
       {#if !$isAdmin}
         <Input label="Kuota Cuti" type="number" bind:value={form.leaveQuota} required />
@@ -316,6 +328,17 @@
   requiredHeaders={['employee_code', 'full_name', 'email', 'phone', 'gender', 'position', 'employment_status', 'join_date', 'branch_code']}
   templateHeaders={['employee_code', 'full_name', 'email', 'phone', 'gender', 'position', 'employment_status', 'join_date', 'branch_code']}
   templateFileName="template-karyawan.csv"
+  columnHelp={[
+    { column: 'employee_code', description: 'NIK karyawan, bebas formatnya tapi harus unik', example: 'SKG007-001' },
+    { column: 'full_name', description: 'Nama lengkap karyawan', example: 'Budi Santoso' },
+    { column: 'email', description: 'Email karyawan, harus unik', example: 'budi@contoh.com' },
+    { column: 'phone', description: 'Nomor HP aktif', example: '081234567890' },
+    { column: 'gender', description: 'Jenis kelamin. Isi male (Laki-laki) atau female (Perempuan)', example: 'male' },
+    { column: 'position', description: 'Jabatan karyawan', example: 'Staff' },
+    { column: 'employment_status', description: 'Status kerja: pkwtt, pkwt, trainee, atau parttime', example: 'pkwtt' },
+    { column: 'join_date', description: 'Tanggal masuk, format YYYY-MM-DD', example: '2024-01-15' },
+    { column: 'branch_code', description: 'Kode cabang (kolom Kode di halaman Cabang), harus sudah terdaftar', example: 'SKG007' },
+  ]}
   onImport={async (file) => {
     const response = await employeeStore.importCsv(file);
     const result = response.data || { imported: 0, errors: [] };

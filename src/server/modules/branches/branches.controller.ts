@@ -376,7 +376,8 @@ branchRoutes.post('/import', async (c) => {
     }
 
     const text = await file.text();
-    const lines = text.split('\n').filter((l) => l.trim());
+    // '#' lines are the guidance/sample rows shipped in the downloadable template
+    const lines = text.split('\n').filter((l) => l.trim() && !l.trim().startsWith('#'));
 
     if (lines.length < 2) {
       return c.json({

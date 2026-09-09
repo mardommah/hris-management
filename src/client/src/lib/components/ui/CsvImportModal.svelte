@@ -2,12 +2,19 @@
   import Modal from './Modal.svelte';
   import Button from './Button.svelte';
 
+  type ColumnHelp = {
+    column: string;
+    description: string;
+    example: string;
+  };
+
   let {
     open = false,
     title = 'Import CSV',
     requiredHeaders = [],
     templateHeaders = [],
     templateFileName = 'template.csv',
+    columnHelp = [],
     onImport = async () => ({ imported: 0, errors: [] }),
     onClose = () => {},
   }: {
@@ -16,6 +23,7 @@
     requiredHeaders?: string[];
     templateHeaders?: string[];
     templateFileName?: string;
+    columnHelp?: ColumnHelp[];
     onImport?: (file: File) => Promise<{ imported: number; errors: any[] }>;
     onClose?: () => void;
   } = $props();
@@ -85,8 +93,36 @@
     }
   }
 
+  // CSV values may contain commas/quotes - escape them so the sample row stays valid
+  function escapeCsv(value: string): string {
+    return /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+  }
+
   function downloadTemplate() {
-    const csvContent = templateHeaders.join(',') + '\n';
+    const lines: string[] = [];
+
+    if (columnHelp.length > 0) {
+      const pad = Math.max(...columnHelp.map(h => h.column.length));
+      lines.push('# PETUNJUK PENGISIAN');
+      lines.push('# Baris yang diawali tanda # diabaikan saat import - boleh dihapus.');
+      lines.push('# Isi data mulai baris di bawah header. Satu baris = satu data.');
+      lines.push('#');
+      for (const help of columnHelp) {
+        lines.push(`# ${help.column.padEnd(pad)} : ${help.description} (contoh: ${help.example})`);
+      }
+      lines.push('#');
+    }
+
+    lines.push(templateHeaders.join(','));
+
+    if (columnHelp.length > 0) {
+      const helpMap = new Map(columnHelp.map(h => [h.column, h.example]));
+      const sample = templateHeaders.map(h => escapeCsv(helpMap.get(h) || ''));
+      lines.push('# CONTOH (hapus tanda # di depan untuk memakai baris ini)');
+      lines.push(`# ${sample.join(',')}`);
+    }
+
+    const csvContent = lines.join('\n') + '\n';
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -104,6 +140,38 @@
       <p class="text-sm text-blue-800 font-medium">Format CSV yang diperlukan:</p>
       <p class="text-xs text-blue-600 mt-1 font-mono">{requiredHeaders.join(', ')}</p>
     </div>
+
+    {#if columnHelp.length > 0}
+      <!-- Petunjuk pengisian -->
+      <div class="border border-gray-200 rounded-lg overflow-hidden">
+        <p class="text-sm font-medium text-gray-700 px-4 py-2 bg-gray-50 border-b border-gray-200">
+          Petunjuk pengisian
+        </p>
+        <div class="max-h-56 overflow-y-auto">
+          <table class="min-w-full text-xs">
+            <thead class="bg-gray-50 text-gray-500">
+              <tr>
+                <th class="px-4 py-2 text-left font-medium">Kolom</th>
+                <th class="px-4 py-2 text-left font-medium">Keterangan</th>
+                <th class="px-4 py-2 text-left font-medium">Contoh</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100">
+              {#each columnHelp as help}
+                <tr>
+                  <td class="px-4 py-2 font-mono text-gray-900 whitespace-nowrap">{help.column}</td>
+                  <td class="px-4 py-2 text-gray-600">{help.description}</td>
+                  <td class="px-4 py-2 font-mono text-gray-500 whitespace-nowrap">{help.example}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+        <p class="text-xs text-gray-500 px-4 py-2 bg-gray-50 border-t border-gray-200">
+          Baris yang diawali tanda # diabaikan saat import.
+        </p>
+      </div>
+    {/if}
 
     <!-- Download Template -->
     <div class="flex justify-end">

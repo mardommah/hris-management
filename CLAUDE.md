@@ -82,6 +82,26 @@
 - Bug lama di `dashboard.controller.ts` (`GET /dashboard/superadmin`): response JSON baca `.male`/`.female`/`.permanent`/dst langsung dari variabel array (`totalResult`) padahal row-nya udah didestructure ke `totalEmployeesRow` — array gak punya property itu jadi selalu `undefined` → fallback `|| 0` bikin chart "Distribusi Gender" & "Status Karyawan" selalu nol walau data DB benar. Sama juga kejadian di `dailyLeave` (pakai `todayLeave`/`pendingResult` array, bukan `todayLeaveRow`/`pendingRow`)
 - Pelajaran: selalu pakai variabel row yang sudah didestructure, jangan variabel array hasil `Promise.all`, saat build response object
 
+### SearchableSelect (Dropdown Bisa Dicari)
+- Komponen baru: `src/client/src/lib/components/ui/SearchableSelect.svelte` — combobox generic, pola diambil dari pencarian karyawan di halaman Cuti
+- API: `bind:value`, `options: { value, label, description? }[]`, `placeholder`, `required`, `disabled`, `emptyText`, `onChange`
+- Fitur: filter by label + description, keyboard (ArrowUp/Down/Enter/Escape), highlight opsi terpilih, dropdown nutup lewat `onfocusout` + delay 120ms biar klik opsi kebaca duluan
+- Input tampil label opsi terpilih saat tertutup, jadi query pas dibuka (`display` derived dari `open`)
+- Required: pakai `required={required && !value}` di input yang kelihatan — JANGAN pakai hidden input `required`, browser bakal error "invalid form control is not focusable" dan submit gagal diam-diam
+- Dipakai di form Tambah/Edit Karyawan untuk Gender, Status Karyawan, dan Cabang (cabang nampilin kode sebagai description, bisa dicari by nama atau kode)
+- **Dropdown di-portal ke `document.body` + `position: fixed`** — kalau pakai `absolute` di dalam modal, list ketutup sama `max-h-[90vh] overflow-y-auto` di `Modal.svelte`
+- Posisi dihitung dari `getBoundingClientRect()` input, auto flip ke atas kalau ruang bawah kurang, dan di-update lewat listener `scroll` (capture phase, biar scroll modal ikut) + `resize`
+- `z-[60]` supaya di atas modal (`z-50`); tutup lewat `window onmousedown` (cek target bukan input/menu), bukan `focusout`
+- Escape saat dropdown kebuka di-`stopPropagation()` — kalau enggak, modal ikut ketutup
+
+### CSV Import Template + Petunjuk Pengisian
+- `CsvImportModal.svelte` punya prop `columnHelp: { column, description, example }[]`
+- Efeknya dua: tabel "Petunjuk pengisian" di modal, dan file template hasil download berisi blok komentar `#` (petunjuk per kolom) + header + 1 baris contoh yang dikomentari
+- Importer backend (`employees` & `branches`) skip baris yang diawali `#` → template bisa langsung diimport tanpa dibersihkan
+- Konsekuensi: nomor baris di pesan error dihitung setelah baris `#` dibuang, jadi bisa beda dari nomor baris di file asli
+- Nilai enum yang valid: `gender` = `male|female`, `employment_status` = `pkwtt|pkwt|trainee|parttime`, `join_date` = `YYYY-MM-DD`, `branch_code` = `branches.code`
+- **Belum ada validasi enum di importer** — nilai asal masih masuk DB mentah (cast `as 'permanent' | 'contract' | 'internship'` di `employees.controller.ts` juga salah, enum-nya bukan itu)
+
 ### Hapus Riwayat Cuti (Superadmin)
 - Endpoint: `DELETE /api/leaves/:id` — guard `payload.role !== 'superadmin'` di controller (`leave.controller.ts`), bukan di `app.ts`
 - Hapus permanen: `db.batch([...])` urutan restore kuota (kalau perlu) → `leave_history` → `leave_requests`
