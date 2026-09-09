@@ -1,7 +1,7 @@
 # NeoHRIS Makefile
 # Build, deploy, and management commands
 
-.PHONY: help install dev run build deploy deploy-pages deploy-db deploy-full test test-unit test-integration test-e2e clean db-generate db-migrate db-seed db-studio lint format db-dump provision-company deploy-company deploy-all-companies
+.PHONY: help install dev run build deploy deploy-all deploy-targets deploy-pages deploy-db deploy-full test test-unit test-integration test-e2e clean db-generate db-migrate db-seed db-studio lint format db-dump provision-company deploy-company deploy-all-companies
 
 # Default target
 help:
@@ -21,7 +21,10 @@ help:
 	@echo "  make db-dump          Dump remote D1 database to JSON"
 	@echo ""
 	@echo "Deployment:"
-	@echo "  make deploy           Build client + deploy to Cloudflare Pages"
+	@echo "  make deploy-targets   List deploy targets (deploy/targets.json)"
+	@echo "  make deploy           Build + deploy to default target (skage-hris)"
+	@echo "  make deploy TARGET=x  Build + deploy to target x (skage-hris|neohris|worker)"
+	@echo "  make deploy-all       Build once + deploy to ALL targets (asks confirmation)"
 	@echo "  make deploy-db        Run migrations on remote DB (requires approval)"
 	@echo "  make deploy-full      Migrate + deploy Pages (requires approval)"
 	@echo ""
@@ -85,9 +88,14 @@ db-seed:
 
 # Deployment
 deploy:
-	@echo "Deploying to Cloudflare Pages..."
-	bun run build:client
-	export $$(grep -v '^#' .env | xargs) && bun x wrangler pages deploy dist --project-name=skage-hris --branch=main
+	@echo "Deploying (target: $(if $(TARGET),$(TARGET),default = skage-hris))..."
+	./scripts/deploy.sh $(if $(TARGET),--target $(TARGET),)
+
+deploy-all:
+	./scripts/deploy.sh --all
+
+deploy-targets:
+	@./scripts/deploy.sh --list
 
 deploy-db:
 	@echo "⚠️  Running database migrations on REMOTE — requires explicit approval"

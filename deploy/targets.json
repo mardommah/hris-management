@@ -1,0 +1,28 @@
+{
+  "default": "skage-hris",
+  "targets": [
+    {
+      "name": "skage-hris",
+      "type": "pages",
+      "project": "skage-hris",
+      "branch": "main",
+      "url": "https://skage-hris.pages.dev",
+      "notes": "Production utama. D1 + JWT_SECRET di-set lewat Pages dashboard."
+    },
+    {
+      "name": "neohris",
+      "type": "pages",
+      "project": "neohris",
+      "branch": "main",
+      "url": "https://neohris.pages.dev",
+      "notes": "Deployment lama. Binding D1 di-set lewat Pages dashboard."
+    },
+    {
+      "name": "worker",
+      "type": "worker",
+      "config": "wrangler.toml",
+      "url": "worker neohris (wrangler.toml)",
+      "notes": "Jalur Workers, pakai wrangler.toml (name = neohris, D1 = skage-hris)."
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+# Deploy NeoHRIS ke target Cloudflare (lihat deploy/targets.json)
+#
+# Trigger saat ini: manual (Actions -> Deploy -> Run workflow, pilih target).
+# Untuk auto-deploy tiap push ke main, hapus komentar blok `push:` di bawah.
+#
+# Secrets yang wajib ada di repo (Settings -> Secrets and variables -> Actions):
+#   CLOUDFLARE_API_TOKEN    token dengan permission: Cloudflare Pages:Edit, Workers Scripts:Edit, D1:Edit
+#   CLOUDFLARE_ACCOUNT_ID   7322dbac64228bab5b675bd20e96cafa
+
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Target deploy'
+        required: true
+        default: skage-hris
+        type: choice
+        options:
+          - skage-hris
+          - neohris
+          - worker
+          - all
+  # push:
+  #   branches: [main]
+
+concurrency:
+  group: deploy-${{ github.event.inputs.target || 'push' }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: bun install
+
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          TARGET="${{ github.event.inputs.target || 'skage-hris' }}"
+          if [ "$TARGET" = "all" ]; then
+            # CI non-interaktif: build sekali, lalu loop per target (--all minta konfirmasi manual)
+            bun run build:client
+            bun run build:server
+            for t in $(node -e "console.log(require('./deploy/targets.json').targets.map(t => t.name).join(' '))"); do
+              ./scripts/deploy.sh --target "$t" --skip-build
+            done
+          else
+            ./scripts/deploy.sh --target "$TARGET"
+          fi

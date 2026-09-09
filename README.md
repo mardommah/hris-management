@@ -149,16 +149,66 @@ make test-e2e
 
 ### Deployment
 
+Target deploy didefinisikan di [`deploy/targets.json`](deploy/targets.json). Nambah target = edit JSON itu, bukan edit script.
+
+| Target | Tipe | URL |
+|---|---|---|
+| `skage-hris` *(default)* | Pages | https://skage-hris.pages.dev |
+| `neohris` | Pages | https://neohris.pages.dev |
+| `worker` | Workers | worker `neohris` (`wrangler.toml`) |
+
 ```bash
-# Build for production
+# Build saja, tanpa deploy
 make build
 
-# Deploy to Cloudflare
+# Lihat daftar target
+make deploy-targets
+
+# Deploy ke target default (skage-hris)
 make deploy
 
-# Full deployment (build + deploy + migrate)
+# Deploy ke target tertentu
+make deploy TARGET=neohris
+make deploy TARGET=worker
+
+# Build sekali, deploy ke SEMUA target (minta konfirmasi)
+make deploy-all
+
+# Migrasi remote DB + deploy (butuh approval)
 make deploy-full
 ```
+
+Langsung lewat script kalau butuh opsi lebih:
+
+```bash
+./scripts/deploy.sh --list                        # daftar target
+./scripts/deploy.sh --target neohris              # setara make deploy TARGET=neohris
+./scripts/deploy.sh --target worker --skip-build  # pakai dist/ yang sudah ada
+./scripts/deploy.sh --help
+```
+
+`scripts/deploy.sh` build client + server, lalu deploy sesuai tipe target: `wrangler pages deploy dist --project-name=<project>` untuk `pages`, `wrangler deploy --config <config>` untuk `worker`. Kredensial Cloudflare dibaca dari `.env` bila ada, atau dari env CI.
+
+**Verifikasi setelah deploy:**
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" https://<domain>/            # 200
+curl -s -o /dev/null -w "%{http_code}\n" https://<domain>/api/health   # 401
+```
+
+`/api/*` memang balas **401** — auth & rate-limit middleware kepasang ke semua route `/api/*`. 401 berarti Functions bundle hidup; yang bermasalah justru 404 atau 500.
+
+Dua warning wrangler saat deploy Pages (`pages_build_output_dir` hilang, dan `uncommitted changes`) itu normal dan bisa diabaikan — penjelasannya di [CLAUDE.md](CLAUDE.md#deployment).
+
+### Deployment via GitHub Actions
+
+Workflow: [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). Trigger default **manual** — Actions → *Deploy* → *Run workflow* → pilih target (`skage-hris` / `neohris` / `worker` / `all`).
+
+- Auto-deploy tiap push ke `main`: hapus komentar blok `push:` di workflow
+- Repo secrets yang diperlukan: `CLOUDFLARE_API_TOKEN` (permission *Cloudflare Pages:Edit* + *Workers Scripts:Edit*) dan `CLOUDFLARE_ACCOUNT_ID`
+- Repo ini private → tiap run memotong jatah GitHub Actions (Free: 2.000 menit/bulan). Satu deploy ≈ 2–3 menit di `ubuntu-latest`
+
+Kedua Pages project berstatus **Direct Upload**, dan Cloudflare tidak bisa mengubahnya menjadi Git-connected. Workflow di atas mempertahankan direct upload tapi dijalankan dari CI; integrasi Git native Cloudflare mengharuskan pembuatan Pages project baru.
 
 ## 📋 Makefile Commands
 
@@ -171,7 +221,10 @@ make lint           # Run linter
 make format         # Format code
 make clean          # Clean build artifacts
 make db-migrate     # Run database migrations
-make deploy         # Deploy to Cloudflare
+make deploy-targets # List deploy targets
+make deploy         # Deploy to default target (skage-hris)
+make deploy TARGET=neohris   # Deploy to a specific target
+make deploy-all     # Build once, deploy to all targets
 ```
 
 ## 🔧 Configuration

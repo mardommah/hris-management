@@ -152,11 +152,60 @@
 
 ## Deployment
 
-### Cloudflare Pages
-- **Project name:** `skage-hris`
-- **Domain:** `https://skage-hris.pages.dev`
-- **D1 Database:** `neohris-db` (binding name: `DB`)
-- **Deploy:** `make deploy`
+### Deploy Target (Modular)
+Semua target deploy terdaftar di `deploy/targets.json`. Nambah target = edit JSON itu, bukan edit script.
+
+| Target | Tipe | URL |
+|---|---|---|
+| `skage-hris` (default) | pages | https://skage-hris.pages.dev |
+| `neohris` | pages | https://neohris.pages.dev |
+| `worker` | worker | worker `neohris` via `wrangler.toml` |
+
+```bash
+make deploy-targets            # lihat daftar target
+make deploy                    # default → skage-hris
+make deploy TARGET=neohris     # target tertentu
+make deploy-all                # build sekali, deploy semua (minta konfirmasi)
+
+./scripts/deploy.sh --target worker --skip-build   # pakai dist/ yang ada
+```
+
+- `scripts/deploy.sh` baca `deploy/targets.json`, build client + server, lalu `wrangler pages deploy dist --project-name=<project>` (tipe `pages`) atau `wrangler deploy --config <config>` (tipe `worker`)
+- Kredensial diambil dari `.env` kalau file-nya ada; di CI diambil dari env (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`)
+- Deploy ke >1 target selalu minta konfirmasi interaktif — makanya CI loop `--target` satu-satu pakai `--skip-build`, bukan `--all`
+- Binding D1 & `JWT_SECRET` tiap Pages project di-set lewat dashboard, BUKAN dari `wrangler.toml` (wrangler.toml itu config Workers)
+
+**Dua warning yang SELALU muncul saat deploy Pages — dua-duanya aman, jangan dikejar:**
+1. `We detected a configuration file at .../wrangler.toml but it is missing the "pages_build_output_dir" field` → wrangler sengaja mengabaikan `wrangler.toml` untuk deploy Pages. Memang benar begitu: file itu config Workers (`main = dist/index.js`), sementara binding Pages diambil dari dashboard. JANGAN tambahkan `pages_build_output_dir` ke `wrangler.toml` — nanti target `worker` yang rusak.
+2. `Your working directory is a git repo and has uncommitted changes` → cuma penanda commit, gak ngaruh ke isi deployment. Silence-nya: `--commit-dirty=true`.
+
+**Verifikasi setelah deploy:**
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" https://<domain>/              # harap 200
+curl -s -o /dev/null -w "%{http_code}\n" https://<domain>/api/health     # harap 401
+```
+`/api/*` balas **401, bukan 200** — auth + rate-limit middleware kepasang ke semua route `/api/*` termasuk health. 401 = Functions bundle hidup. Yang bahaya justru 404 (Functions gak ke-deploy) atau 500.
+
+### Deploy via GitHub Actions
+- Workflow: `.github/workflows/deploy.yml`. Default trigger **manual** (`workflow_dispatch`, pilih target: skage-hris | neohris | worker | all)
+- Auto-deploy tiap push ke main: hapus komentar blok `push:` di workflow
+- Butuh repo secrets: `CLOUDFLARE_API_TOKEN` (permission Cloudflare Pages:Edit + Workers Scripts:Edit), `CLOUDFLARE_ACCOUNT_ID`
+- Kedua Pages project (`skage-hris`, `neohris`) statusnya **Direct Upload** (Git Provider: No). Cloudflare gak bisa mengubah project Direct Upload jadi Git-connected — kalau mau integrasi Git native, harus bikin Pages project BARU yang connect ke repo. GitHub Actions di atas menghindari itu: tetap direct upload, tapi dijalankan dari CI
+
+### Resource Cloudflare (terverifikasi 2026-09-09)
+
+| Resource | Nama | Catatan |
+|---|---|---|
+| Pages project | `skage-hris` | `skage-hris.pages.dev`, **Direct Upload** (Git Provider: No) |
+| Pages project | `neohris` | `neohris.pages.dev`, **Direct Upload** |
+| Worker | `neohris` | dari `wrangler.toml`, `main = dist/index.js` |
+| D1 | `skage-hris` | `5a3f5d40-0d3b-4f4d-b55c-79b139ec251c` — dipakai `wrangler.toml` |
+| D1 | `neohris-db` | `2f05be00-1d6e-4fe3-82a1-cb293dc53fd7` |
+| Account ID | `7322dbac64228bab5b675bd20e96cafa` | |
+
+Cek ulang kapan saja: `bunx wrangler pages project list`, `bunx wrangler d1 list`.
+
+⚠️ **BELUM terverifikasi:** tiap Pages project nunjuk D1 yang mana. Binding Pages cuma kebaca lewat dashboard, gak ada perintah CLI-nya. Konsekuensinya `make deploy-db` (yang hardcode `skage-hris`) mungkin gak nutup semua DB yang kepakai — cek dashboard dulu sebelum migrasi.
 
 ### Copy D1 Database
 ```bash
@@ -168,9 +217,13 @@ wrangler d1 execute NAMA_DB_BARU --remote --file=./dump.sql
 ```
 
 ### Pages Functions Bindings
-Di Cloudflare dashboard → Pages → skage-hris → Settings → Functions:
-- **D1 database bindings:** Variable name = `DB`, D1 database = `neohris-db`
+API disajikan lewat Pages Functions: `functions/api/[[route]].ts` → `handle(app)` dari `src/server/app`. Jadi tiap Pages project bawa backend-nya sendiri, gak ada Worker terpisah yang wajib jalan.
+
+Binding di-set PER Pages project di dashboard → Pages → `<project>` → Settings → Functions:
+- **D1 database bindings:** Variable name = `DB`
 - **Environment variables:** `JWT_SECRET`, `CORS_ORIGINS`
+
+Karena di-set di dashboard, provisioning Pages project baru selalu butuh langkah manual ini — deploy doang gak cukup, hasilnya 500 pas hit `/api/*`.
 
 ---
 
