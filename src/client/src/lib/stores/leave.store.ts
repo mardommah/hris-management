@@ -64,6 +64,12 @@ function createLeaveStore() {
       return response;
     },
 
+    async remove(id: string) {
+      const response = await leaveService.delete(id);
+      await this.load();
+      return response;
+    },
+
     setPage(page: number) {
       update(s => ({ ...s, filters: { ...s.filters, page } }));
       this.load();

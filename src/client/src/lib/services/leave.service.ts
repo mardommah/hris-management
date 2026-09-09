@@ -75,4 +75,8 @@ export const leaveService = {
   async cancel(id: string): Promise<ApiResponse<LeaveRequest>> {
     return api.put(`/leaves/${id}/cancel`);
   },
+
+  async delete(id: string): Promise<ApiResponse<void>> {
+    return api.delete(`/leaves/${id}`);
+  },
 };

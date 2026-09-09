@@ -1,8 +1,10 @@
 import { Hono } from 'hono';
-import { eq, and, sql, count, like, desc } from 'drizzle-orm';
+import { eq, and, sql, count, like, desc, inArray } from 'drizzle-orm';
 import { createDatabase, type Database } from '../../db';
 import { employees } from '../../db/schema/employees.schema';
 import { branches } from '../../db/schema/branches.schema';
+import { leaveRequests } from '../../db/schema/leave-requests.schema';
+import { leaveHistory } from '../../db/schema/leave-history.schema';
 import { HTTP_STATUS } from '../../../shared/constants';
 
 type Bindings = {
@@ -520,7 +522,18 @@ employeeRoutes.delete('/:id', async (c) => {
       }, HTTP_STATUS.NOT_FOUND as any);
     }
 
-    await db.delete(employees).where(eq(employees.id, id));
+    // Cascade delete: leave_history -> leave_requests -> employee.
+    // FK constraints use ON DELETE no action, so children must be removed first.
+    const employeeLeaveIds = db
+      .select({ id: leaveRequests.id })
+      .from(leaveRequests)
+      .where(eq(leaveRequests.employeeId, id));
+
+    await db.batch([
+      db.delete(leaveHistory).where(inArray(leaveHistory.leaveRequestId, employeeLeaveIds)),
+      db.delete(leaveRequests).where(eq(leaveRequests.employeeId, id)),
+      db.delete(employees).where(eq(employees.id, id)),
+    ] as any);
 
     return c.json({
       success: true,
@@ -530,7 +543,7 @@ employeeRoutes.delete('/:id', async (c) => {
     console.error('Delete employee error:', error);
     return c.json({
       success: false,
-      error: 'Internal server error',
+      error: error instanceof Error ? error.message : 'Internal server error',
       statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
     }, HTTP_STATUS.INTERNAL_SERVER_ERROR as any);
   }

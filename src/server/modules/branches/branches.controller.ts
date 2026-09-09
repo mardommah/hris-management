@@ -3,6 +3,8 @@ import { eq, and, sql, count, like, desc } from 'drizzle-orm';
 import { createDatabase, type Database } from '../../db';
 import { branches } from '../../db/schema/branches.schema';
 import { employees } from '../../db/schema/employees.schema';
+import { users } from '../../db/schema/users.schema';
+import { leaveRequests } from '../../db/schema/leave-requests.schema';
 import { HTTP_STATUS } from '../../../shared/constants';
 
 type Bindings = {
@@ -313,6 +315,34 @@ branchRoutes.delete('/:id', async (c) => {
       }, HTTP_STATUS.CONFLICT as any);
     }
 
+    // users.branch_id and leave_requests.branch_id are FKs with ON DELETE no action,
+    // so any leftover row makes the delete fail with a raw FK error
+    const [userCount] = await db
+      .select({ total: count() })
+      .from(users)
+      .where(eq(users.branchId, id));
+
+    if (userCount && userCount.total > 0) {
+      return c.json({
+        success: false,
+        error: 'Tidak dapat menghapus branch yang masih memiliki akun admin. Pindahkan atau hapus admin tersebut dulu',
+        statusCode: HTTP_STATUS.CONFLICT,
+      }, HTTP_STATUS.CONFLICT as any);
+    }
+
+    const [leaveCount] = await db
+      .select({ total: count() })
+      .from(leaveRequests)
+      .where(eq(leaveRequests.branchId, id));
+
+    if (leaveCount && leaveCount.total > 0) {
+      return c.json({
+        success: false,
+        error: 'Tidak dapat menghapus branch yang masih memiliki riwayat cuti. Hapus riwayat cuti cabang ini dulu',
+        statusCode: HTTP_STATUS.CONFLICT,
+      }, HTTP_STATUS.CONFLICT as any);
+    }
+
     await db.delete(branches).where(eq(branches.id, id));
 
     return c.json({
@@ -323,7 +353,7 @@ branchRoutes.delete('/:id', async (c) => {
     console.error('Delete branch error:', error);
     return c.json({
       success: false,
-      error: 'Internal server error',
+      error: error instanceof Error ? error.message : 'Internal server error',
       statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
     }, HTTP_STATUS.INTERNAL_SERVER_ERROR as any);
   }

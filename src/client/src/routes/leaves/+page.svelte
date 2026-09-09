@@ -23,6 +23,7 @@
   let showApproveModal = $state(false);
   let showCancelModal = $state(false);
   let showFilterModal = $state(false);
+  let showDeleteModal = $state(false);
   let selectedLeave = $state<LeaveRequest | null>(null);
   let filterStatus = $state('');
   let rejectReason = $state('');
@@ -48,6 +49,7 @@
   let selectedEmployee = $state<any>(null);
   let todayStr = $state(new Date().toISOString().split('T')[0]);
   let cancelTargetId = $state('');
+  let deleteTarget = $state<LeaveRequest | null>(null);
 
   function formatDate(dateStr: string): string {
     if (!dateStr) return '-';
@@ -229,6 +231,24 @@
     }
   }
 
+  function openDeleteModal(leave: LeaveRequest) {
+    deleteTarget = leave;
+    showDeleteModal = true;
+  }
+
+  async function handleDelete() {
+    if (!deleteTarget) return;
+    try {
+      await leaveStore.remove(deleteTarget.id);
+      toast.success('Riwayat cuti berhasil dihapus');
+      showDeleteModal = false;
+      showDetailModal = false;
+      deleteTarget = null;
+    } catch (e: any) {
+      toast.error(e.message || 'Gagal menghapus riwayat cuti');
+    }
+  }
+
   let statusFilters = [
     { value: '', label: 'Semua' },
     { value: 'pending', label: 'Menunggu' },
@@ -342,6 +362,9 @@
                       <button class="text-green-600 hover:text-green-800" onclick={() => openApproveModal(leave.id)}>Setuju</button>
                       <button class="text-red-600 hover:text-red-800" onclick={() => openRejectModal(leave)}>Tolak</button>
                     {/if}
+                    {#if $isSuperAdmin}
+                      <button class="text-red-600 hover:text-red-800" onclick={() => openDeleteModal(leave)}>Hapus</button>
+                    {/if}
                   </td>
                 </tr>
               {/each}
@@ -408,6 +431,12 @@
             <Button variant="danger" onclick={() => openRejectModal(selectedLeave!)}>Tolak</Button>
             <Button variant="success" onclick={() => openApproveModal(selectedLeave!.id)}>Setujui</Button>
           </div>
+        </div>
+      {/if}
+
+      {#if $isSuperAdmin}
+        <div class="pt-4 border-t flex justify-end">
+          <Button variant="danger" onclick={() => openDeleteModal(selectedLeave!)}>Hapus Riwayat</Button>
         </div>
       {/if}
     </div>
@@ -575,3 +604,31 @@
   onReset={handleResetFilter}
   onClose={() => showFilterModal = false}
 />
+
+<!-- Delete Confirmation Modal -->
+<Modal open={showDeleteModal} title="Hapus Riwayat Cuti" size="sm" onClose={() => showDeleteModal = false}>
+  <div class="space-y-4">
+    <div class="flex items-start gap-3">
+      <div class="flex-shrink-0 w-10 h-10 rounded-full bg-red-100 flex items-center justify-center">
+        <svg class="w-6 h-6 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+        </svg>
+      </div>
+      <div class="space-y-1">
+        <p class="text-sm text-gray-700">Riwayat cuti ini akan dihapus permanen dan tidak bisa dikembalikan.</p>
+        {#if deleteTarget}
+          <p class="text-sm text-gray-500">
+            {deleteTarget.employeeName || '-'} &middot; {formatDate(deleteTarget.startDate)} - {formatDate(deleteTarget.endDate)} ({deleteTarget.totalDays} hari)
+          </p>
+          {#if deleteTarget.status === 'approved'}
+            <p class="text-sm text-yellow-700">Cuti sudah disetujui &mdash; kuota cuti terpakai karyawan akan dikembalikan {deleteTarget.totalDays} hari.</p>
+          {/if}
+        {/if}
+      </div>
+    </div>
+    <div class="flex justify-end gap-3">
+      <Button variant="secondary" onclick={() => showDeleteModal = false}>Batal</Button>
+      <Button variant="danger" onclick={handleDelete}>Hapus</Button>
+    </div>
+  </div>
+</Modal>

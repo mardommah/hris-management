@@ -107,13 +107,25 @@
   }
 
   async function handleDelete(admin: Admin) {
-    if (confirm(`Hapus admin "${admin.email}"?`)) {
-      try {
-        await adminStore.remove(admin.id);
-        toast.success('Admin berhasil dihapus');
-      } catch (e: any) {
-        toast.error(e.message || 'Gagal menghapus admin');
+    if (!confirm(`Hapus admin "${admin.email}"?`)) return;
+
+    try {
+      await adminStore.remove(admin.id);
+      toast.success('Admin berhasil dihapus');
+    } catch (e: any) {
+      // Account still referenced by branches/leave audit trail - offer deactivation instead
+      if (e?.data?.code === 'HAS_REFERENCES') {
+        if (confirm(`${e.message}\n\nNonaktifkan akun "${admin.email}" sekarang?`)) {
+          try {
+            await adminStore.updateAdmin(admin.id, { isActive: false });
+            toast.success('Admin berhasil dinonaktifkan');
+          } catch (err: any) {
+            toast.error(err.message || 'Gagal menonaktifkan admin');
+          }
+        }
+        return;
       }
+      toast.error(e.message || 'Gagal menghapus admin');
     }
   }
 

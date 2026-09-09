@@ -3,6 +3,8 @@ import { eq, sql, count, like, desc, and } from 'drizzle-orm';
 import { createDatabase, type Database } from '../../db';
 import { users } from '../../db/schema/users.schema';
 import { branches } from '../../db/schema/branches.schema';
+import { leaveRequests } from '../../db/schema/leave-requests.schema';
+import { leaveHistory } from '../../db/schema/leave-history.schema';
 import { hashPassword } from '../../utils/crypto.utils';
 import { HTTP_STATUS } from '../../../shared/constants';
 
@@ -390,6 +392,38 @@ adminRoutes.delete('/:id', async (c) => {
       }
     }
 
+    // branches.created_by, leave_requests.reviewed_by and leave_history.changed_by are FKs
+    // to users.id with ON DELETE no action - deleting a user that owns any of them fails at
+    // the DB level, and the two NOT NULL ones cannot be nulled out without losing the audit trail.
+    const [branchCount] = await db
+      .select({ total: count() })
+      .from(branches)
+      .where(eq(branches.createdBy, id));
+
+    const [reviewCount] = await db
+      .select({ total: count() })
+      .from(leaveRequests)
+      .where(eq(leaveRequests.reviewedBy, id));
+
+    const [historyCount] = await db
+      .select({ total: count() })
+      .from(leaveHistory)
+      .where(eq(leaveHistory.changedBy, id));
+
+    const refs: string[] = [];
+    if (branchCount && branchCount.total > 0) refs.push(`${branchCount.total} cabang`);
+    if (reviewCount && reviewCount.total > 0) refs.push(`${reviewCount.total} review cuti`);
+    if (historyCount && historyCount.total > 0) refs.push(`${historyCount.total} riwayat cuti`);
+
+    if (refs.length > 0) {
+      return c.json({
+        success: false,
+        code: 'HAS_REFERENCES',
+        error: `Akun ini tercatat di ${refs.join(', ')} sehingga tidak bisa dihapus permanen. Nonaktifkan akun agar riwayat tetap utuh`,
+        statusCode: HTTP_STATUS.CONFLICT,
+      }, HTTP_STATUS.CONFLICT as any);
+    }
+
     await db.delete(users).where(eq(users.id, id));
 
     return c.json({
@@ -400,7 +434,7 @@ adminRoutes.delete('/:id', async (c) => {
     console.error('Delete admin error:', error);
     return c.json({
       success: false,
-      error: 'Internal server error',
+      error: error instanceof Error ? error.message : 'Internal server error',
       statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
     }, HTTP_STATUS.INTERNAL_SERVER_ERROR as any);
   }

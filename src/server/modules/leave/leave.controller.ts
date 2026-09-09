@@ -638,4 +638,66 @@ leaveRoutes.put('/:id/cancel', async (c) => {
   }
 });
 
+// DELETE /leaves/:id - Delete leave request permanently (superadmin only)
+leaveRoutes.delete('/:id', async (c) => {
+  try {
+    const db: Database = (c as any).get('db') || createDatabase(c.env.DB);
+    const payload = (c as any).get('jwtPayload');
+    const id = c.req.param('id');
+
+    // Only superadmin can delete leave history
+    if (payload.role !== 'superadmin') {
+      return c.json({
+        success: false,
+        error: 'Hanya superadmin yang dapat menghapus riwayat cuti',
+        statusCode: HTTP_STATUS.FORBIDDEN,
+      }, HTTP_STATUS.FORBIDDEN as any);
+    }
+
+    const [leave] = await db
+      .select()
+      .from(leaveRequests)
+      .where(eq(leaveRequests.id, id))
+      .limit(1);
+
+    if (!leave) {
+      return c.json({
+        success: false,
+        error: 'Pengajuan cuti tidak ditemukan',
+        statusCode: HTTP_STATUS.NOT_FOUND,
+      }, HTTP_STATUS.NOT_FOUND as any);
+    }
+
+    // Approved leave already consumed quota - give it back before removing the record
+    const statements: any[] = [];
+
+    if (leave.status === 'approved') {
+      statements.push(
+        db.update(employees).set({
+          leaveUsed: sql`MAX(${employees.leaveUsed} - ${leave.totalDays}, 0)`,
+          updatedAt: new Date(),
+        }).where(eq(employees.id, leave.employeeId))
+      );
+    }
+
+    // leave_history FK uses ON DELETE no action, so children go first
+    statements.push(db.delete(leaveHistory).where(eq(leaveHistory.leaveRequestId, id)));
+    statements.push(db.delete(leaveRequests).where(eq(leaveRequests.id, id)));
+
+    await db.batch(statements as any);
+
+    return c.json({
+      success: true,
+      message: 'Riwayat cuti berhasil dihapus',
+    });
+  } catch (error) {
+    console.error('Delete leave error:', error);
+    return c.json({
+      success: false,
+      error: error instanceof Error ? error.message : 'Internal server error',
+      statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
+    }, HTTP_STATUS.INTERNAL_SERVER_ERROR as any);
+  }
+});
+
 export { leaveRoutes };

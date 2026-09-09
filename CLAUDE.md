@@ -82,6 +82,34 @@
 - Bug lama di `dashboard.controller.ts` (`GET /dashboard/superadmin`): response JSON baca `.male`/`.female`/`.permanent`/dst langsung dari variabel array (`totalResult`) padahal row-nya udah didestructure ke `totalEmployeesRow` — array gak punya property itu jadi selalu `undefined` → fallback `|| 0` bikin chart "Distribusi Gender" & "Status Karyawan" selalu nol walau data DB benar. Sama juga kejadian di `dailyLeave` (pakai `todayLeave`/`pendingResult` array, bukan `todayLeaveRow`/`pendingRow`)
 - Pelajaran: selalu pakai variabel row yang sudah didestructure, jangan variabel array hasil `Promise.all`, saat build response object
 
+### Hapus Riwayat Cuti (Superadmin)
+- Endpoint: `DELETE /api/leaves/:id` — guard `payload.role !== 'superadmin'` di controller (`leave.controller.ts`), bukan di `app.ts`
+- Hapus permanen: `db.batch([...])` urutan restore kuota (kalau perlu) → `leave_history` → `leave_requests`
+- Kalau status `approved`, `employees.leaveUsed` dikembalikan: `sql\`MAX(${employees.leaveUsed} - ${leave.totalDays}, 0)\`` (SQLite `MAX(a,b)` = scalar max, clamp biar gak negatif)
+- Frontend: `leaveService.delete()` → `leaveStore.remove()` → tombol "Hapus" di tabel + "Hapus Riwayat" di detail modal, keduanya di-gate `{#if $isSuperAdmin}`
+- Modal konfirmasi kasih peringatan kalau cuti approved (kuota bakal balik)
+
+### Delete Admin FK Bug Fix
+- `DELETE /api/admins/:id` return 500 — 3 FK nunjuk `users.id` dengan `ON DELETE no action`: `branches.created_by` (NOT NULL), `leave_requests.reviewed_by` (nullable), `leave_history.changed_by` (NOT NULL)
+- Dua di antaranya NOT NULL → gak bisa di-SET NULL tanpa hilangin audit trail, jadi hard delete diblokir kalau akun masih kepakai
+- Fix: hitung 3 referensi itu, kalau ada → 409 dengan `code: 'HAS_REFERENCES'` + pesan sebut jumlahnya ("2 cabang, 5 riwayat cuti")
+- Frontend `admins/+page.svelte`: kalau dapat `HAS_REFERENCES` → tawarkan nonaktifkan akun (`updateAdmin(id, { isActive: false })`), bukan cuma toast error
+- `ApiError` simpan body response di `.data`, jadi cek code pakai `e?.data?.code`
+- Akun tanpa referensi tetap bisa dihapus permanen seperti biasa
+
+### Delete Branch FK Bug Fix
+- `DELETE /api/branches/:id` return 500 — guard lama cuma cek `employees.branchId`, padahal `users.branch_id` dan `leave_requests.branch_id` juga FK ke `branches.id` dengan `ON DELETE no action`
+- Fix: tambah 2 guard 409 sebelum delete — cek `users` (akun admin di cabang itu) dan `leave_requests` (riwayat cuti cabang itu), pesan error jelas per kasus
+- Catch balikin `error.message` asli, bukan 'Internal server error' generik
+- Semua FK di skema ini `ON DELETE no action` → setiap delete parent WAJIB cek/handle child row dulu (employees, branches, leaves udah ditangani)
+
+### Delete Employee FK Bug Fix
+- `DELETE /api/employees/:id` return 500 kalau karyawan punya cuti — FK `leave_requests.employee_id → employees.id` dibuat dengan `ON DELETE no action` (D1 enforce FK)
+- Fix: cascade manual di controller pakai `db.batch([...])` (1 transaksi D1), urutan `leave_history` → `leave_requests` → `employees`
+- `leave_history` dihapus via `inArray(leaveHistory.leaveRequestId, subquery leaveRequests by employeeId)`
+- Handler delete sekarang balikin `error.message` asli, bukan 'Internal server error' generik, biar FK error kelihatan
+- Pola sama berlaku untuk tabel lain yang punya child rows — `branches` udah aman (diblokir kalau masih ada karyawan)
+
 ---
 
 ## Deployment
@@ -125,6 +153,7 @@ Di Cloudflare dashboard → Pages → skage-hris → Settings → Functions:
 | Import CSV | ✅ | ❌ |
 | Submit leave request | ✅ Any employee | ✅ Own branch employees |
 | Approve/Reject leave | ✅ | ❌ (frontend-gated) |
+| Delete riwayat cuti | ✅ | ❌ (backend-guarded) |
 | Manage admins | ✅ | ❌ |
 | Manage branches | ✅ | ❌ |
 | View dashboard | ✅ Full stats | ✅ Branch stats |
