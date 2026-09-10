@@ -112,6 +112,8 @@
   - `employment_status`: `pkwtt|tetap|permanent`, `pkwt|kontrak|contract`, `trainee|training|magang|internship`, `parttime|part time|part-time|paruh waktu`
   - `join_date`: ditolak kalau `new Date()` NaN
   - `leave_quota`: kolom **opsional**, angka bulat >= 0, kosong = default 12
+  - `email`: kolom **opsional**, format validasi jika diisi, unik (409 jika duplikat), kosong = null
+  - `is_active`: kolom **opsional**, `aktif|active|1|yes|ya|true` → true, `nonaktif|inactive|0|no|tidak|false` → false, kosong = default true
 - Cast lama `as 'permanent' | 'contract' | 'internship'` udah dibuang (enum sebenarnya `pkwtt|pkwt|trainee|parttime`)
 
 ### Hapus Riwayat Cuti (Superadmin)

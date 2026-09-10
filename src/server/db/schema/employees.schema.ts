@@ -17,7 +17,7 @@ export const employees = sqliteTable('employees', {
   branchId: text('branch_id').references(() => branches.id).notNull(),
   employeeCode: text('employee_code').notNull().unique(),
   fullName: text('full_name').notNull(),
-  email: text('email').notNull().unique(),
+  email: text('email').unique(),
   phone: text('phone').notNull(),
   gender: text('gender', { enum: genderEnum }).notNull(),
   position: text('position').notNull(),

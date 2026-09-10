@@ -61,6 +61,7 @@
     employmentStatus: 'pkwtt' as 'pkwtt' | 'pkwt' | 'trainee' | 'parttime',
     joinDate: '',
     leaveQuota: 12,
+    isActive: true,
   });
 
   onMount(() => {
@@ -83,6 +84,7 @@
       employmentStatus: 'pkwtt',
       joinDate: new Date().toISOString().split('T')[0],
       leaveQuota: 12,
+      isActive: true,
     };
     showModal = true;
   }
@@ -100,6 +102,7 @@
       employmentStatus: emp.employmentStatus as any,
       joinDate: emp.joinDate.split('T')[0],
       leaveQuota: emp.leaveQuota,
+      isActive: emp.isActive,
     };
     showModal = true;
   }
@@ -285,7 +288,7 @@
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
       <Input label="NIK Karyawan" bind:value={form.employeeCode} required disabled={!!editingEmployee} placeholder="1234567890" />
       <Input label="Nama Lengkap" bind:value={form.fullName} required />
-      <Input label="Email" type="email" bind:value={form.email} required placeholder="email@example.com" />
+      <Input label="Email" type="email" bind:value={form.email} placeholder="email@example.com" />
       <Input label="Telepon" bind:value={form.phone} required placeholder="08123456789" oninput={(val) => form.phone = val.replace(/[^0-9]/g, '')} />
       <SearchableSelect
         label="Gender"
@@ -316,6 +319,17 @@
       {#if !$isAdmin}
         <Input label="Kuota Cuti" type="number" bind:value={form.leaveQuota} required />
       {/if}
+      <div class="flex items-center gap-3">
+        <label class="text-sm font-medium text-gray-700">Status Aktif</label>
+        <button
+          type="button"
+          class={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${form.isActive ? 'bg-primary-600' : 'bg-gray-300'}`}
+          onclick={() => form.isActive = !form.isActive}
+        >
+          <span class={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${form.isActive ? 'translate-x-6' : 'translate-x-1'}`} />
+        </button>
+        <span class="text-sm text-gray-600">{form.isActive ? 'Aktif' : 'Nonaktif'}</span>
+      </div>
     </div>
     <div class="flex justify-end gap-3 pt-4 border-t">
       <Button variant="secondary" onclick={() => showModal = false}>Batal</Button>
@@ -327,13 +341,13 @@
 <CsvImportModal
   open={showImportModal}
   title="Import Data Karyawan"
-  requiredHeaders={['employee_code', 'full_name', 'email', 'phone', 'gender', 'position', 'employment_status', 'join_date', 'branch_code']}
-  templateHeaders={['employee_code', 'full_name', 'email', 'phone', 'gender', 'position', 'employment_status', 'join_date', 'branch_code', 'leave_quota']}
+  requiredHeaders={['employee_code', 'full_name', 'phone', 'gender', 'position', 'employment_status', 'join_date', 'branch_code']}
+  templateHeaders={['employee_code', 'full_name', 'email', 'phone', 'gender', 'position', 'employment_status', 'join_date', 'branch_code', 'leave_quota', 'is_active']}
   templateFileName="template-karyawan.csv"
   columnHelp={[
     { column: 'employee_code', description: 'NIK karyawan, bebas formatnya tapi harus unik', example: 'SKG007-001' },
     { column: 'full_name', description: 'Nama lengkap karyawan', example: 'Budi Santoso' },
-    { column: 'email', description: 'Email karyawan, harus unik', example: 'budi@contoh.com' },
+    { column: 'email', description: 'Opsional. Email karyawan, harus unik jika diisi', example: 'budi@contoh.com' },
     { column: 'phone', description: 'Nomor HP aktif', example: '081234567890' },
     { column: 'gender', description: 'Jenis kelamin. Isi pria atau wanita (male/female juga diterima)', example: 'pria' },
     { column: 'position', description: 'Jabatan karyawan', example: 'Staff' },
@@ -341,6 +355,7 @@
     { column: 'join_date', description: 'Tanggal masuk, format YYYY-MM-DD', example: '2024-01-15' },
     { column: 'branch_code', description: 'Kode cabang (kolom Kode di halaman Cabang), harus sudah terdaftar', example: 'SKG007' },
     { column: 'leave_quota', description: 'Opsional. Kuota cuti per tahun dalam hari, angka bulat. Kosongkan untuk pakai default 12', example: '12' },
+    { column: 'is_active', description: 'Opsional. Status keaktifan: aktif/nonaktif (true/false juga diterima). Default aktif', example: 'aktif' },
   ]}
   onImport={async (file) => {
     const response = await employeeStore.importCsv(file);

@@ -6,7 +6,7 @@ export interface Employee {
   branchId: string;
   employeeCode: string;
   fullName: string;
-  email: string;
+  email: string | null;
   phone: string;
   gender: 'male' | 'female';
   position: string;
@@ -34,13 +34,14 @@ export interface CreateEmployeeData {
   branchId: string;
   employeeCode: string;
   fullName: string;
-  email: string;
+  email?: string;
   phone: string;
   gender: 'male' | 'female';
   position: string;
   employmentStatus: 'pkwtt' | 'pkwt' | 'trainee' | 'parttime';
   joinDate: string;
   leaveQuota?: number;
+  isActive?: boolean;
 }
 
 export interface UpdateEmployeeData {

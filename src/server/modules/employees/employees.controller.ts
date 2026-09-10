@@ -199,7 +199,7 @@ employeeRoutes.post('/', async (c) => {
     const body = await c.req.json();
     const {
       branchId, employeeCode, fullName, email, phone,
-      gender, position, employmentStatus, joinDate, leaveQuota
+      gender, position, employmentStatus, joinDate, leaveQuota, isActive
     } = body;
 
     // Only superadmin can create employees
@@ -216,7 +216,6 @@ employeeRoutes.post('/', async (c) => {
     if (!branchId) missingFields.push('Cabang');
     if (!employeeCode) missingFields.push('NIK Karyawan');
     if (!fullName) missingFields.push('Nama Lengkap');
-    if (!email) missingFields.push('Email');
     if (!phone) missingFields.push('Telepon');
     if (!gender) missingFields.push('Gender');
     if (!position) missingFields.push('Posisi');
@@ -231,14 +230,16 @@ employeeRoutes.post('/', async (c) => {
       }, HTTP_STATUS.BAD_REQUEST as any);
     }
 
-    // Email format validation
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      return c.json({
-        success: false,
-        error: 'Format email tidak valid',
-        statusCode: HTTP_STATUS.BAD_REQUEST,
-      }, HTTP_STATUS.BAD_REQUEST as any);
+    // Email format validation (optional)
+    if (email) {
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(email)) {
+        return c.json({
+          success: false,
+          error: 'Format email tidak valid',
+          statusCode: HTTP_STATUS.BAD_REQUEST,
+        }, HTTP_STATUS.BAD_REQUEST as any);
+      }
     }
 
     // Phone validation (numbers only)
@@ -255,7 +256,7 @@ employeeRoutes.post('/', async (c) => {
     const lengthErrors: string[] = [];
     if (employeeCode.length > 50) lengthErrors.push('NIK maksimal 50 karakter');
     if (fullName.length > 200) lengthErrors.push('Nama maksimal 200 karakter');
-    if (email.length > 254) lengthErrors.push('Email maksimal 254 karakter');
+    if (email && email.length > 254) lengthErrors.push('Email maksimal 254 karakter');
     if (phone.length > 20) lengthErrors.push('Telepon maksimal 20 digit');
     if (position.length > 100) lengthErrors.push('Posisi maksimal 100 karakter');
 
@@ -294,19 +295,21 @@ employeeRoutes.post('/', async (c) => {
       }, HTTP_STATUS.CONFLICT as any);
     }
 
-    // Check duplicate email
-    const [existingEmail] = await db
-      .select({ id: employees.id })
-      .from(employees)
-      .where(eq(employees.email, email))
-      .limit(1);
+    // Check duplicate email (only if email provided)
+    if (email) {
+      const [existingEmail] = await db
+        .select({ id: employees.id })
+        .from(employees)
+        .where(eq(employees.email, email))
+        .limit(1);
 
-    if (existingEmail) {
-      return c.json({
-        success: false,
-        error: 'Email sudah digunakan oleh karyawan lain',
-        statusCode: HTTP_STATUS.CONFLICT,
-      }, HTTP_STATUS.CONFLICT as any);
+      if (existingEmail) {
+        return c.json({
+          success: false,
+          error: 'Email sudah digunakan oleh karyawan lain',
+          statusCode: HTTP_STATUS.CONFLICT,
+        }, HTTP_STATUS.CONFLICT as any);
+      }
     }
 
     // Check branch exists
@@ -332,7 +335,7 @@ employeeRoutes.post('/', async (c) => {
       branchId,
       employeeCode,
       fullName,
-      email,
+      email: email || null,
       phone,
       gender: gender as 'male' | 'female',
       position,
@@ -340,7 +343,7 @@ employeeRoutes.post('/', async (c) => {
       joinDate: new Date(joinDate),
       leaveQuota: finalLeaveQuota,
       leaveUsed: 0,
-      isActive: true,
+      isActive: isActive !== undefined ? isActive : true,
       createdAt: now,
       updatedAt: now,
     });
@@ -353,7 +356,7 @@ employeeRoutes.post('/', async (c) => {
         branchId,
         employeeCode,
         fullName,
-        email,
+        email: email || null,
         phone,
         gender,
         position,
@@ -361,7 +364,7 @@ employeeRoutes.post('/', async (c) => {
         joinDate: new Date(joinDate).toISOString(),
         leaveQuota: finalLeaveQuota,
         leaveUsed: 0,
-        isActive: true,
+        isActive: isActive !== undefined ? isActive : true,
         createdAt: now.toISOString(),
         updatedAt: now.toISOString(),
       },
@@ -563,6 +566,11 @@ const EMPLOYMENT_STATUS_ALIASES: Record<string, 'pkwtt' | 'pkwt' | 'trainee' | '
   parttime: 'parttime', 'part time': 'parttime', 'part-time': 'parttime', paruhwaktu: 'parttime', 'paruh waktu': 'parttime',
 };
 
+const IS_ACTIVE_ALIASES: Record<string, boolean> = {
+  aktif: true, active: true, '1': true, yes: true, ya: true, true: true,
+  nonaktif: false, inactive: false, '0': false, no: false, tidak: false, false: false,
+};
+
 employeeRoutes.post('/import', async (c) => {
   try {
     const db: Database = (c as any).get('db') || createDatabase(c.env.DB);
@@ -611,7 +619,7 @@ employeeRoutes.post('/import', async (c) => {
     }
 
     const headers = lines[0].split(',').map((h) => h.trim().toLowerCase());
-    const requiredHeaders = ['employee_code', 'full_name', 'email', 'phone', 'gender', 'position', 'employment_status', 'join_date', 'branch_code'];
+    const requiredHeaders = ['employee_code', 'full_name', 'phone', 'gender', 'position', 'employment_status', 'join_date', 'branch_code'];
 
     for (const required of requiredHeaders) {
       if (!headers.includes(required)) {
@@ -690,6 +698,38 @@ employeeRoutes.post('/import', async (c) => {
           leaveQuota = parsed;
         }
 
+        // is_active is optional - defaults to true
+        let isActive = true;
+        if (row.is_active) {
+          const normalized = row.is_active.toLowerCase().trim();
+          if (normalized in IS_ACTIVE_ALIASES) {
+            isActive = IS_ACTIVE_ALIASES[normalized];
+          } else {
+            errors.push({ row: i + 1, error: `Status keaktifan "${row.is_active}" tidak dikenali. Isi aktif/nonaktif (atau true/false)` });
+            continue;
+          }
+        }
+
+        // email is optional - validate format if provided
+        const email = row.email?.trim() || null;
+        if (email) {
+          const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+          if (!emailRegex.test(email)) {
+            errors.push({ row: i + 1, error: `Format email "${email}" tidak valid` });
+            continue;
+          }
+          // Check duplicate email against existing employees
+          const [existingEmail] = await db
+            .select({ id: employees.id })
+            .from(employees)
+            .where(eq(employees.email, email))
+            .limit(1);
+          if (existingEmail) {
+            errors.push({ row: i + 1, error: `Email "${email}" sudah digunakan oleh karyawan lain` });
+            continue;
+          }
+        }
+
         const id = crypto.randomUUID();
         const now = new Date();
 
@@ -698,7 +738,7 @@ employeeRoutes.post('/import', async (c) => {
           branchId: branchId,
           employeeCode: row.employee_code,
           fullName: row.full_name,
-          email: row.email,
+          email,
           phone: row.phone,
           gender,
           position: row.position,
@@ -706,7 +746,7 @@ employeeRoutes.post('/import', async (c) => {
           joinDate,
           leaveQuota,
           leaveUsed: 0,
-          isActive: true,
+          isActive,
           createdAt: now,
           updatedAt: now,
         });
