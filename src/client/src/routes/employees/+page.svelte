@@ -201,7 +201,7 @@
     <div class="flex flex-col sm:flex-row sm:items-stretch sm:justify-end gap-3">
       <div class="w-full sm:w-80">
         <Input
-          placeholder="Cari nama, email, kode..."
+          placeholder="Cari nama, email, kode, cabang..."
           bind:value={search}
           onblur={handleSearch}
         />

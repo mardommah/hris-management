@@ -55,7 +55,7 @@ employeeRoutes.get('/', async (c) => {
 
     if (search) {
       conditions.push(
-        sql`(${employees.fullName} LIKE ${'%' + search + '%'} OR ${employees.employeeCode} LIKE ${'%' + search + '%'} OR ${employees.email} LIKE ${'%' + search + '%'})`
+        sql`(${employees.fullName} LIKE ${'%' + search + '%'} OR ${employees.employeeCode} LIKE ${'%' + search + '%'} OR ${employees.email} LIKE ${'%' + search + '%'} OR ${branches.name} LIKE ${'%' + search + '%'} OR ${branches.code} LIKE ${'%' + search + '%'})`
       );
     }
 
@@ -76,6 +76,7 @@ employeeRoutes.get('/', async (c) => {
     const [totalResult] = await db
       .select({ total: count() })
       .from(employees)
+      .leftJoin(branches, eq(employees.branchId, branches.id))
       .where(where);
 
     const total = totalResult?.total || 0;

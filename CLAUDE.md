@@ -116,6 +116,11 @@
   - `is_active`: kolom **opsional**, `aktif|active|1|yes|ya|true` → true, `nonaktif|inactive|0|no|tidak|false` → false, kosong = default true
 - Cast lama `as 'permanent' | 'contract' | 'internship'` udah dibuang (enum sebenarnya `pkwtt|pkwt|trainee|parttime`)
 
+### Search Karyawan by Cabang
+- `GET /api/employees?search=` sekarang juga cocokkan `branches.name` dan `branches.code` (selain nama, kode karyawan, email)
+- Query count (`select count()`) WAJIB ikut `leftJoin(branches)` sama seperti query list — kalau enggak, kondisi `branches.name LIKE` error "no such column" dan pagination total salah
+- Placeholder input di `employees/+page.svelte`: "Cari nama, email, kode, cabang..."
+
 ### Hapus Riwayat Cuti (Superadmin)
 - Endpoint: `DELETE /api/leaves/:id` — guard `payload.role !== 'superadmin'` di controller (`leave.controller.ts`), bukan di `app.ts`
 - Hapus permanen: `db.batch([...])` urutan restore kuota (kalau perlu) → `leave_history` → `leave_requests`
