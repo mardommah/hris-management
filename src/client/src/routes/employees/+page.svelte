@@ -200,7 +200,6 @@
     { key: 'fullName', label: 'Nama' },
     { key: 'branchName', label: 'Cabang' },
     { key: 'position', label: 'Posisi' },
-    { key: 'gender', label: 'Gender' },
     { key: 'joinDate', label: 'Tgl Masuk' },
     { key: 'tenure', label: 'Masa Kerja' },
     { key: 'leaveRemaining', label: 'Sisa Cuti' },
@@ -293,7 +292,6 @@
                   <td class="px-6 py-4 text-sm text-gray-900">{emp.fullName}</td>
                   <td class="px-6 py-4 text-sm text-gray-900">{emp.branchName || '-'}</td>
                   <td class="px-6 py-4 text-sm text-gray-900">{emp.position}</td>
-                  <td class="px-6 py-4 text-sm text-gray-900">{emp.gender === 'male' ? 'Laki-laki' : 'Perempuan'}</td>
                   <td class="px-6 py-4 text-sm text-gray-900 whitespace-nowrap">{formatDate(emp.joinDate)}</td>
                   <td class="px-6 py-4 text-sm text-gray-900 whitespace-nowrap">{formatTenure(emp.joinDate)}</td>
                   <td class="px-6 py-4 text-sm text-gray-900 whitespace-nowrap">

@@ -120,7 +120,7 @@
 - Kolom baru di `employees/+page.svelte`: `Tgl Masuk` (`formatDate`, locale id-ID), `Masa Kerja` (`formatTenure`), `Sisa Cuti` (`leaveQuota - leaveUsed`, clamp >= 0, tampil `sisa / kuota`)
 - `formatTenure` = selisih kalender joinDate → hari ini (tahun/bulan/hari), hitung di frontend, gak ada field baru di API (`joinDate`, `leaveQuota`, `leaveUsed` udah ada di response list)
 - Hari negatif → pinjam jumlah hari bulan sebelumnya (`new Date(y, m, 0).getDate()`); bulan negatif → pinjam 1 tahun. Tanggal masuk di masa depan → `-`
-- Urutan kolom sesuai request: NIK, Nama, Cabang, Posisi, Gender, Tgl Masuk, Masa Kerja, Sisa Cuti, Status, Aktif
+- Urutan kolom: NIK, Nama, Cabang, Posisi, Tgl Masuk, Masa Kerja, Sisa Cuti, Status, Aktif — kolom Gender dihapus dari tabel atas permintaan user (field tetap ada di form & API)
 
 ### Search Karyawan by Cabang
 - `GET /api/employees?search=` sekarang juga cocokkan `branches.name` dan `branches.code` (selain nama, kode karyawan, email)
