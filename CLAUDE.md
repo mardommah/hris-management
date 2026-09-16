@@ -116,6 +116,12 @@
   - `is_active`: kolom **opsional**, `aktif|active|1|yes|ya|true` → true, `nonaktif|inactive|0|no|tidak|false` → false, kosong = default true
 - Cast lama `as 'permanent' | 'contract' | 'internship'` udah dibuang (enum sebenarnya `pkwtt|pkwt|trainee|parttime`)
 
+### Tabel Karyawan: Tgl Masuk, Masa Kerja, Sisa Cuti
+- Kolom baru di `employees/+page.svelte`: `Tgl Masuk` (`formatDate`, locale id-ID), `Masa Kerja` (`formatTenure`), `Sisa Cuti` (`leaveQuota - leaveUsed`, clamp >= 0, tampil `sisa / kuota`)
+- `formatTenure` = selisih kalender joinDate → hari ini (tahun/bulan/hari), hitung di frontend, gak ada field baru di API (`joinDate`, `leaveQuota`, `leaveUsed` udah ada di response list)
+- Hari negatif → pinjam jumlah hari bulan sebelumnya (`new Date(y, m, 0).getDate()`); bulan negatif → pinjam 1 tahun. Tanggal masuk di masa depan → `-`
+- Urutan kolom sesuai request: NIK, Nama, Cabang, Posisi, Gender, Tgl Masuk, Masa Kerja, Sisa Cuti, Status, Aktif
+
 ### Search Karyawan by Cabang
 - `GET /api/employees?search=` sekarang juga cocokkan `branches.name` dan `branches.code` (selain nama, kode karyawan, email)
 - Query count (`select count()`) WAJIB ikut `leftJoin(branches)` sama seperti query list — kalau enggak, kondisi `branches.name LIKE` error "no such column" dan pagination total salah

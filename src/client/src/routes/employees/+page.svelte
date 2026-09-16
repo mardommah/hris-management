@@ -159,12 +159,51 @@
     });
   }
 
+  function formatDate(value: string): string {
+    const d = new Date(value);
+    if (isNaN(d.getTime())) return '-';
+    return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+  }
+
+  // Masa kerja: selisih kalender dari tanggal masuk sampai hari ini (tahun/bulan/hari)
+  function formatTenure(value: string): string {
+    const start = new Date(value);
+    if (isNaN(start.getTime())) return '-';
+    const now = new Date();
+    start.setHours(0, 0, 0, 0);
+    now.setHours(0, 0, 0, 0);
+    if (start > now) return '-';
+
+    let years = now.getFullYear() - start.getFullYear();
+    let months = now.getMonth() - start.getMonth();
+    let days = now.getDate() - start.getDate();
+
+    if (days < 0) {
+      months -= 1;
+      // jumlah hari di bulan sebelum bulan sekarang
+      days += new Date(now.getFullYear(), now.getMonth(), 0).getDate();
+    }
+    if (months < 0) {
+      years -= 1;
+      months += 12;
+    }
+
+    const parts: string[] = [];
+    if (years > 0) parts.push(`${years} Tahun`);
+    if (months > 0) parts.push(`${months} Bulan`);
+    if (days > 0 || parts.length === 0) parts.push(`${days} Hari`);
+    return parts.join(' ');
+  }
+
   let headers = [
     { key: 'employeeCode', label: 'NIK' },
     { key: 'fullName', label: 'Nama' },
     { key: 'branchName', label: 'Cabang' },
     { key: 'position', label: 'Posisi' },
     { key: 'gender', label: 'Gender' },
+    { key: 'joinDate', label: 'Tgl Masuk' },
+    { key: 'tenure', label: 'Masa Kerja' },
+    { key: 'leaveRemaining', label: 'Sisa Cuti' },
     { key: 'employmentStatus', label: 'Status' },
     { key: 'isActive', label: 'Aktif' },
     { key: 'actions', label: 'Aksi', className: 'text-right' },
@@ -255,6 +294,12 @@
                   <td class="px-6 py-4 text-sm text-gray-900">{emp.branchName || '-'}</td>
                   <td class="px-6 py-4 text-sm text-gray-900">{emp.position}</td>
                   <td class="px-6 py-4 text-sm text-gray-900">{emp.gender === 'male' ? 'Laki-laki' : 'Perempuan'}</td>
+                  <td class="px-6 py-4 text-sm text-gray-900 whitespace-nowrap">{formatDate(emp.joinDate)}</td>
+                  <td class="px-6 py-4 text-sm text-gray-900 whitespace-nowrap">{formatTenure(emp.joinDate)}</td>
+                  <td class="px-6 py-4 text-sm text-gray-900 whitespace-nowrap">
+                    <span class="font-medium">{Math.max(emp.leaveQuota - emp.leaveUsed, 0)}</span>
+                    <span class="text-gray-400"> / {emp.leaveQuota}</span>
+                  </td>
                   <td class="px-6 py-4 text-sm text-gray-900 uppercase">{emp.employmentStatus}</td>
                   <td class="px-6 py-4">
                     <StatusBadge status={emp.isActive ? 'active' : 'inactive'} />
