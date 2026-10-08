@@ -357,7 +357,8 @@ Target: sampai ~5 company, pendekatan script-based (bukan Workers for Platforms 
 Setelah provision, manual steps: set `JWT_SECRET` via `wrangler pages secret put`, seed superadmin pertama.
 
 ### Owner Console (`owner-panel/`)
-- Status 2026-10-08: Worker `owner-panel` ter-deploy (URL workers.dev, lihat output `wrangler deploy`), D1 `owner-control-db` dibuat + migrasi applied, secret `CF_ACCOUNT_ID` sudah. **Masih 503 (fail-closed)** sampai Cloudflare Access + secret `ACCESS_AUD`/`CF_API_TOKEN`/`GITHUB_TOKEN` + var `ACCESS_TEAM_DOMAIN`/`OWNER_EMAILS` di-set
+- Status 2026-10-08: Worker `owner-panel` ter-deploy (URL workers.dev, lihat output `wrangler deploy`), D1 `owner-control-db` dibuat + migrasi applied, Cloudflare Access aktif (Worker access, policy "Cloudflare account members"), secret `CF_ACCOUNT_ID`, `ACCESS_AUD`, `ACCESS_TEAM_DOMAIN` sudah. `ACCESS_TEAM_DOMAIN` disimpan sebagai **secret** (bukan var) supaya gak masuk repo. Belum: `CF_API_TOKEN`, `GITHUB_TOKEN` (tanpa ini daftar tenant error & provisioning gagal), `OWNER_EMAILS`
+- AUD tag Worker access gak kelihatan di dialog "Manage Worker access" — ambil lewat API `GET /accounts/{id}/access/apps` (app `owner-panel - Cloudflare Workers`, field `aud`), pipe langsung ke `wrangler secret put`
 - Repo GitHub belum punya secret `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ACCOUNT_ID` (per 2026-10-08) → workflow deploy & provisioning step `deploy` gagal sampai di-set
 - Satu console untuk semua tenant: daftar tenant, uptime API/DB, log login, subscription (catat bayar, atur tanggal/trial, suspend/resume), audit log, **provisioning tenant baru**. Desain lengkap: `OWNER_PANEL_DESIGN.md`
 - Satu repo (bukan repo terpisah) supaya migrasi tenant yang dibundel console selalu satu versi dengan app, dan `subscription.rules.ts` dipakai bareng. Deploy terpisah: Worker `owner-panel`, `owner-panel/wrangler.toml`
@@ -392,7 +393,7 @@ Setelah provision, manual steps: set `JWT_SECRET` via `wrangler pages secret put
   `wrangler d1 execute <db> --remote --command "INSERT INTO system_settings(key,value,updated_at) VALUES('period_end','<unix>',unixepoch()) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at"`
 
 ### Belum Diimplementasi
-- [ ] Owner console: Cloudflare Access, secret `ACCESS_AUD`/`CF_API_TOKEN`/`GITHUB_TOKEN`, var `ACCESS_TEAM_DOMAIN`/`OWNER_EMAILS`, GitHub repo secrets
+- [ ] Owner console: secret `CF_API_TOKEN`/`GITHUB_TOKEN`, var `OWNER_EMAILS`, GitHub repo secrets
 - [ ] `skage-hris`: deploy code baru + migrasi `0006` (tunggu izin user), lalu daftarkan ke console
 - [ ] Payment gateway / invoice otomatis
 - [ ] Tenant-aware auth flow (login → detect company) — saat ini tiap company punya domain/pages project terpisah, jadi auth udah terisolasi per-deployment
