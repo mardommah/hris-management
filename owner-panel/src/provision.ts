@@ -1,7 +1,7 @@
 import { hashPassword } from '../../src/server/utils/crypto.utils';
 import { DAY } from '../../src/server/modules/subscription/subscription.rules';
 import { TENANT_MIGRATIONS } from './generated/tenant-migrations';
-import { D1Api } from './d1-api';
+import { D1Api, assertCloudflareCredentials } from './d1-api';
 import { nowSec, type Env } from './env';
 import { getTenant, type Tenant } from './tenants';
 
@@ -35,6 +35,7 @@ const randomPassword = () => {
 };
 
 async function cfApi(env: Env, path: string, init?: RequestInit) {
+  assertCloudflareCredentials(env);
   const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}${path}`, {
     ...init,
     headers: { Authorization: `Bearer ${env.CF_API_TOKEN}`, 'Content-Type': 'application/json' },
