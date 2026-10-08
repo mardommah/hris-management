@@ -197,7 +197,7 @@ make deploy-all                # build sekali, deploy semua (minta konfirmasi)
 curl -s -o /dev/null -w "%{http_code}\n" https://<domain>/              # harap 200
 curl -s -o /dev/null -w "%{http_code}\n" https://<domain>/api/health     # harap 401
 ```
-`/api/*` balas **401, bukan 200** — auth + rate-limit middleware kepasang ke semua route `/api/*` termasuk health. 401 = Functions bundle hidup. Yang bahaya justru 404 (Functions gak ke-deploy) atau 500.
+`/api/health` sekarang **publik** dan balas **200** `{"api":"ok","db":"ok","status":"active"}` (jalanin `SELECT 1` ke D1). `db: error` → 503. Route protected lain (mis. `/api/dashboard/admin`) tetap 401 tanpa cookie. Yang bahaya: 404 (Functions gak ke-deploy) atau 500.
 
 ### Deploy via GitHub Actions
 - Workflow: `.github/workflows/deploy.yml`. Default trigger **manual** (`workflow_dispatch`, pilih target: skage-hris | neohris | worker | all)
@@ -212,13 +212,16 @@ curl -s -o /dev/null -w "%{http_code}\n" https://<domain>/api/health     # harap
 | Pages project | `skage-hris` | `skage-hris.pages.dev`, **Direct Upload** (Git Provider: No) |
 | Pages project | `neohris` | `neohris.pages.dev`, **Direct Upload** |
 | Worker | `neohris` | dari `wrangler.toml`, `main = dist/index.js` |
-| D1 | `skage-hris` | `5a3f5d40-0d3b-4f4d-b55c-79b139ec251c` — dipakai `wrangler.toml` |
-| D1 | `neohris-db` | `2f05be00-1d6e-4fe3-82a1-cb293dc53fd7` |
-| Account ID | `7322dbac64228bab5b675bd20e96cafa` | |
+| D1 | `skage-hris` | dipakai `wrangler.toml` |
+| D1 | `neohris-db` | |
 
-Cek ulang kapan saja: `bunx wrangler pages project list`, `bunx wrangler d1 list`.
+Cek ulang kapan saja: `bunx wrangler pages project list`, `bunx wrangler d1 list`, `bunx wrangler whoami` (account ID). Jangan tulis ID / account ID / token di file ini.
 
-⚠️ **BELUM terverifikasi:** tiap Pages project nunjuk D1 yang mana. Binding Pages cuma kebaca lewat dashboard, gak ada perintah CLI-nya. Konsekuensinya `make deploy-db` (yang hardcode `skage-hris`) mungkin gak nutup semua DB yang kepakai — cek dashboard dulu sebelum migrasi.
+**Binding D1 per Pages project (terverifikasi 2026-10-08 via Cloudflare API `GET /accounts/{id}/pages/projects/{name}` → `deployment_configs.production.d1_databases`):**
+- `skage-hris` → D1 `skage-hris` — sama dengan `wrangler.toml`, jadi `make deploy-db` cuma nutup DB ini
+- `neohris` → D1 `neohris-db` — migrasi harus di-apply terpisah: `wrangler d1 migrations apply neohris-db --remote`
+- `neohris-db` per 2026-10-08: applied `0000`–`0004` (termasuk `0004_fix_employee_email_index.sql` yang file-nya udah gak ada di repo) + `0006`; `0005` belum
+- `wrangler d1 migrations apply neohris-db` gagal pakai `wrangler.toml` (cuma kenal `skage-hris`) → bikin config sementara di luar repo berisi `[[d1_databases]] database_name = "neohris-db"`, `database_id` dari `wrangler d1 list --json`, `migrations_dir` absolut ke `src/server/db/migrations`, lalu `--config <file>`
 
 ### Copy D1 Database
 ```bash
@@ -340,7 +343,7 @@ Company "PT Sejahtera"
 - **Billing:** Per-tenant usage tracking (D1 queries, R2 storage)
 - **Scaling:** Otomatis oleh Cloudflare (Workers + D1 scaling)
 
-### Provisioning Mechanism (Implemented)
+### Provisioning Mechanism (script lama — sekarang digantikan Owner Console)
 
 Target: sampai ~5 company, pendekatan script-based (bukan Workers for Platforms — overkill di skala ini, revisit kalau company udah puluhan).
 
@@ -353,8 +356,43 @@ Target: sampai ~5 company, pendekatan script-based (bukan Workers for Platforms 
 
 Setelah provision, manual steps: set `JWT_SECRET` via `wrangler pages secret put`, seed superadmin pertama.
 
+### Owner Console (`owner-panel/`, implemented, BELUM di-deploy)
+- Satu console untuk semua tenant: daftar tenant, uptime API/DB, log login, subscription (catat bayar, atur tanggal/trial, suspend/resume), audit log, **provisioning tenant baru**. Desain lengkap: `OWNER_PANEL_DESIGN.md`
+- Satu repo (bukan repo terpisah) supaya migrasi tenant yang dibundel console selalu satu versi dengan app, dan `subscription.rules.ts` dipakai bareng. Deploy terpisah: Worker `owner-panel`, `owner-panel/wrangler.toml`
+- Backend: Hono Worker `owner-panel/src/` — `access.ts` (Cloudflare Access JWT, fail-closed, cek aud+iss+exp + allowlist `OWNER_EMAILS`), `d1-api.ts` (D1 REST API ke DB tenant), `tenants.ts`, `provision.ts`, `probe.ts` (cron `*/5` probe `/api/health`, `5 16 * * *` = 00:05 WITA rollup + retensi), `index.ts` (routes `/api/*`)
+- UI: SvelteKit SPA `owner-panel/client` (adapter-static → `client/build`), dipakai Worker via `[assets]` + `run_worker_first = true` → asset UI juga lewat cek Access. Komponen `Modal`/`Button`/`Badge` diimpor dari app tenant lewat alias `$hris` (cuma komponen yang gak import `$lib`), Tailwind pakai config app tenant sebagai preset
+- Control DB `owner-control-db` (`owner-panel/migrations/`): `tenants`, `health_checks` (7 hari), `uptime_daily`, `incidents` (dibuka setelah 3 probe gagal), `payments`, `owner_audit_log`. **Tanggal subscription TIDAK disimpan di sini** — sumber kebenaran `system_settings` di D1 tenant, console baca/tulis langsung
+- Urutan tulis: D1 tenant dulu, baru control DB / audit. Gagal di tenant → gak ada yang dicatat
+- Bayar: perpanjang dari `max(period_end, sekarang)` + N bulan (`addMonths`, clamp akhir bulan). Tanggal manual = 23:59:59 WITA
+- Tenant lama (neohris, skage): "Daftarkan Tenant Lama" — resource gak diubah, ID D1 dicari by name, ditolak kalau tabel `0006` belum ada
+- Provisioning tenant baru (`provision.ts`), idempotent per langkah, retry lewat "Lanjutkan provisioning": D1 `<slug>-hris-db` → migrasi (bundle `owner-panel/src/generated/tenant-migrations.ts`, dicatat di `d1_migrations` format wrangler) → superadmin (password acak, tampil SEKALI, hash PBKDF2 `crypto.utils`) → trial di `system_settings` (cuma key yang belum ada) → Pages project `<slug>-hris` + binding `DB` + `JWT_SECRET` acak + `CORS_ORIGINS` + `ENVIRONMENT` → trigger GitHub Actions `deploy.yml` (`target=custom`, `project=<slug>-hris`)
+- Deploy GitHub Actions ngambil code dari branch `main` di GitHub → perubahan harus di-push dulu, kalau enggak tenant baru dapat code lama
+- Generated bundle di-gitignore; `make owner-build` regenerate. Diverifikasi 2026-10-08: skema DB baru dari bundle identik dengan `neohris-db` (28 objek)
+- Secrets Worker (`wrangler secret put` di `owner-panel/`): `CF_ACCOUNT_ID`, `CF_API_TOKEN` (D1:Edit + Pages:Edit), `ACCESS_AUD`, `GITHUB_TOKEN` (fine-grained PAT, Actions:write repo ini), `GITHUB_REPO`. Vars: `ACCESS_TEAM_DOMAIN`, `OWNER_EMAILS`
+- Dev lokal: `make owner-dev` → http://localhost:8788, bypass Access pakai `DEV_OWNER_EMAIL` HANYA kalau host localhost; control DB lokal, tapi akses DB tenant lewat D1 API ke remote (nyata!)
+- `scripts/deploy.sh --project <name>`: deploy ke Pages project di luar `targets.json`. Workflow input `project` dilewatkan via `env`, bukan interpolasi `${{ }}` di shell (cegah injection)
+
+### Halaman Blokir Tenant (suspend / langganan habis)
+- `src/client/src/lib/stores/subscription.store.ts` load `/api/subscription` (plain fetch, biar gak circular dengan `api.ts`) + simpan Ray ID dari header `cf-ray`
+- `api.ts` reload store kalau error `code` ∈ `SUBSCRIPTION_READ_ONLY|SUBSCRIPTION_EXPIRED|TENANT_SUSPENDED`
+- `+layout.svelte`: load status dulu di `onMount`; kalau `suspended` → render `SubscriptionBlocked.svelte` dan SKIP `refreshUser` (kalau enggak, `/api/auth/me` 402 bikin auth ke-clear). `read_only` → banner merah untuk semua user; ≤7 hari → banner kuning khusus superadmin
+- `SubscriptionBlocked.svelte` = tampilan gaya Cloudflare error page (adaptasi https://github.com/donlon/cloudflare-error-page, MIT, lisensi di `suspended-page/LICENSE.txt`), dirender di `<iframe sandbox srcdoc>` karena CSS aslinya pakai nama class mirip Tailwind (`w-1/2`, `mx-auto`) yang bakal bentrok. Teks Indonesia, node yang error = **Aplikasi** (bukan Cloudflare) supaya gak menyesatkan. Semua nilai dinamis di-escape
+- Script `bun run check` di `src/client` udah rusak dari dulu (gak ada `tsconfig.json`) → pakai `bunx svelte-check --tsconfig ./.svelte-kit/tsconfig.json`; baseline 10 error lama
+
+### Subscription Guard (sisi tenant, implemented)
+- Migrasi `0006_subscription_login_events.sql` (tulis manual, `meta/` di-gitignore): tabel `login_events`, `system_settings`, kolom `users.last_login_at`. Applied ke `neohris-db` (2026-10-08), **belum** ke `skage-hris`
+- Logika status: `src/server/modules/subscription/subscription.status.ts` → `computeState()` (pure, ada unit test di `tests/unit/subscription-status.test.ts`) + `getSubscriptionState()` (cache per isolate 30 detik, **fail-open**: D1 error / tabel belum ada → `active`)
+- `period_end` kosong = `plan: 'unmanaged'` = selalu active. Migrasi sengaja gak seed `period_end` → tenant lama gak keblokir sampai owner set tanggal
+- Middleware `src/server/middleware/subscription-guard.ts`, dipasang `app.use('/api/*')` setelah rateLimit. Selalu lolos: `/api`, `/api/health`, `/api/subscription`, `/api/auth/logout`, OPTIONS. `read_only` → selain GET/HEAD + `/api/auth/*` balas 402 `SUBSCRIPTION_READ_ONLY`. `suspended` → 402 `SUBSCRIPTION_EXPIRED` atau 503 `TENANT_SUSPENDED` (kalau `manual_override`)
+- Login diblokir subscription dicatat di middleware (`failure_reason: 'suspended'`), login lain dicatat di `auth.controller.ts` via `recordLoginEvent()` (`modules/auth/login-events.ts`, pakai `waitUntil`, error ditelan biar gak ganggu login)
+- Endpoint publik: `GET /api/health`, `GET /api/subscription` (`modules/subscription/subscription.controller.ts`)
+- Set status manual (sebelum owner panel ada), butuh approval karena `--remote`:
+  `wrangler d1 execute <db> --remote --command "INSERT INTO system_settings(key,value,updated_at) VALUES('period_end','<unix>',unixepoch()) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at"`
+
 ### Belum Diimplementasi
-- [ ] Billing/subscription management
+- [ ] Deploy owner console (buat D1 `owner-control-db`, secrets, Cloudflare Access, GitHub PAT)
+- [ ] `skage-hris`: deploy code baru + migrasi `0006` (tunggu izin user), lalu daftarkan ke console
+- [ ] Payment gateway / invoice otomatis
 - [ ] Tenant-aware auth flow (login → detect company) — saat ini tiap company punya domain/pages project terpisah, jadi auth udah terisolasi per-deployment
 - [ ] Admin dashboard untuk manage semua companies
 - [ ] Monitoring & usage tracking per tenant

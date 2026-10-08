@@ -1,7 +1,7 @@
 # NeoHRIS Makefile
 # Build, deploy, and management commands
 
-.PHONY: help install dev run build deploy deploy-all deploy-targets deploy-pages deploy-db deploy-full test test-unit test-integration test-e2e clean db-generate db-migrate db-seed db-studio lint format db-dump provision-company deploy-company deploy-all-companies
+.PHONY: help install dev run build deploy deploy-all deploy-targets deploy-pages deploy-db deploy-full test test-unit test-integration test-e2e clean db-generate db-migrate db-seed db-studio lint format db-dump provision-company deploy-company deploy-all-companies owner-build owner-dev owner-migrate owner-deploy
 
 # Default target
 help:
@@ -12,6 +12,12 @@ help:
 	@echo "  make run              Start local server with remote Cloudflare D1 (recommended)"
 	@echo "  make dev              Start local server with local DB simulation"
 	@echo "  make build            Build for production"
+	@echo ""
+	@echo "Owner console (owner-panel/):"
+	@echo "  make owner-dev        Build console + wrangler dev on :8788 (DEV_OWNER_EMAIL bypass, localhost only)"
+	@echo "  make owner-build      Bundle tenant migrations + build Svelte console"
+	@echo "  make owner-migrate    Apply owner-control-db migrations on REMOTE (requires approval)"
+	@echo "  make owner-deploy     Build + deploy owner-panel Worker (requires approval)"
 	@echo ""
 	@echo "Database:"
 	@echo "  make db-generate      Generate migrations"
@@ -119,6 +125,24 @@ deploy-company:
 
 deploy-all-companies:
 	./scripts/deploy-all-companies.sh
+
+# Owner console
+owner-build:
+	bun owner-panel/scripts/bundle-migrations.ts
+	cd owner-panel/client && bun install && bun run build
+
+owner-dev: owner-build
+	@export $$(grep -v '^#' .env | xargs) && cd owner-panel && bunx wrangler dev --port 8788 \
+		--var DEV_OWNER_EMAIL:dev@localhost --var CF_ACCOUNT_ID:$$CLOUDFLARE_ACCOUNT_ID --var CF_API_TOKEN:$$CLOUDFLARE_API_TOKEN
+
+owner-migrate:
+	@echo "⚠️  Applying owner-control-db migrations on REMOTE"
+	@read -p "Proceed? [y/N] " confirm && [ "$$confirm" = "y" ] || (echo "Aborted." && exit 1)
+	@export $$(grep -v '^#' .env | xargs) && cd owner-panel && bunx wrangler d1 migrations apply owner-control-db --remote
+
+owner-deploy: owner-build
+	@read -p "Deploy owner-panel Worker? [y/N] " confirm && [ "$$confirm" = "y" ] || (echo "Aborted." && exit 1)
+	@export $$(grep -v '^#' .env | xargs) && cd owner-panel && bunx wrangler deploy
 
 # Testing
 test:

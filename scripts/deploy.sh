@@ -8,6 +8,7 @@
 #   ./scripts/deploy.sh --all              # build sekali, deploy ke semua target
 #   ./scripts/deploy.sh --list             # daftar target
 #   ./scripts/deploy.sh --skip-build       # pakai dist/ yang sudah ada
+#   ./scripts/deploy.sh --project maju-jaya-hris  # Pages project di luar targets.json (tenant hasil provisioning owner panel)
 #
 # Target didefinisikan di deploy/targets.json (nambah target = edit JSON, bukan script ini).
 
@@ -17,6 +18,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TARGETS_FILE="$ROOT_DIR/deploy/targets.json"
 
 TARGET=""
+PROJECT_OVERRIDE=""
 DEPLOY_ALL=false
 SKIP_BUILD=false
 
@@ -24,6 +26,8 @@ while [ $# -gt 0 ]; do
   case "$1" in
     -t|--target) TARGET="$2"; shift 2 ;;
     --target=*)  TARGET="${1#*=}"; shift ;;
+    --project)   PROJECT_OVERRIDE="$2"; shift 2 ;;
+    --project=*) PROJECT_OVERRIDE="${1#*=}"; shift ;;
     --all)       DEPLOY_ALL=true; shift ;;
     --skip-build) SKIP_BUILD=true; shift ;;
     --list)
@@ -48,7 +52,17 @@ if [ ! -f "$TARGETS_FILE" ]; then
 fi
 
 # Tentukan daftar target yang akan dideploy
-if [ "$DEPLOY_ALL" = true ]; then
+if [ -n "$PROJECT_OVERRIDE" ]; then
+  if [ -n "$TARGET" ] || [ "$DEPLOY_ALL" = true ]; then
+    echo "❌ --project tidak bisa digabung dengan --target / --all"
+    exit 1
+  fi
+  if ! [[ "$PROJECT_OVERRIDE" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
+    echo "❌ Nama project tidak valid: $PROJECT_OVERRIDE"
+    exit 1
+  fi
+  TARGET_NAMES=""
+elif [ "$DEPLOY_ALL" = true ]; then
   if [ -n "$TARGET" ]; then
     echo "❌ --all dan --target tidak bisa dipakai bersamaan"
     exit 1
@@ -67,7 +81,7 @@ else
   TARGET_NAMES="$TARGET"
 fi
 
-echo "Target: $TARGET_NAMES"
+echo "Target: ${TARGET_NAMES:-pages project $PROJECT_OVERRIDE}"
 
 # Deploy ke lebih dari satu target = butuh konfirmasi
 COUNT=$(echo $TARGET_NAMES | wc -w)
@@ -92,6 +106,13 @@ if [ -f "$ROOT_DIR/.env" ]; then
   # shellcheck disable=SC2046
   export $(grep -v '^#' "$ROOT_DIR/.env" | grep -v '^$' | xargs)
   set +a
+fi
+
+if [ -n "$PROJECT_OVERRIDE" ]; then
+  echo ""
+  echo "=== Deploy pages project $PROJECT_OVERRIDE ==="
+  (cd "$ROOT_DIR" && bunx wrangler pages deploy dist --project-name="$PROJECT_OVERRIDE" --branch=main --commit-dirty=true)
+  echo "✅ $PROJECT_OVERRIDE → https://$PROJECT_OVERRIDE.pages.dev"
 fi
 
 for NAME in $TARGET_NAMES; do

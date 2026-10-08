@@ -54,3 +54,6 @@ yarn-error.log*
 tmp/
 temp/
 *.timestamp-*
+# owner panel generated migrations bundle
+owner-panel/src/generated/
+owner-panel/.dev.vars

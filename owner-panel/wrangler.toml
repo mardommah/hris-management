@@ -1,0 +1,32 @@
+# Owner control panel — separate Worker, never deployed to tenants.
+# Secrets (wrangler secret put --config owner-panel/wrangler.toml):
+#   CF_ACCOUNT_ID, CF_API_TOKEN (D1:Edit only), ACCESS_AUD
+# Local dev: owner-panel/.dev.vars with DEV_OWNER_EMAIL=you@example.com (only honoured on localhost)
+name = "owner-panel"
+main = "src/index.ts"
+compatibility_date = "2024-09-23"
+compatibility_flags = ["nodejs_compat"]
+
+[[d1_databases]]
+binding = "CONTROL_DB"
+database_name = "owner-control-db"
+database_id = "__CONTROL_DB_ID__"
+migrations_dir = "migrations"
+
+# Svelte console (client/build). run_worker_first: every asset request passes the
+# Access check in the Worker too, not only Cloudflare Access at the edge.
+[assets]
+directory = "client/build"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = true
+
+[triggers]
+# every 5 min: health probe; 16:05 UTC = 00:05 WITA: daily rollup + retention
+crons = ["*/5 * * * *", "5 16 * * *"]
+
+[vars]
+# e.g. "yourteam.cloudflareaccess.com"
+ACCESS_TEAM_DOMAIN = ""
+# comma-separated allowlist, checked in addition to Cloudflare Access
+OWNER_EMAILS = ""
