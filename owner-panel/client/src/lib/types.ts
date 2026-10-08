@@ -64,4 +64,5 @@ export interface ProvisionResult {
   error?: string;
   adminPassword?: string;
   actionsUrl?: string;
+  manualDeploy?: { project: string; workflowUrl: string | null };
 }

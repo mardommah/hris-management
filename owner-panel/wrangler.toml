@@ -1,6 +1,7 @@
 # Owner control panel — separate Worker, never deployed to tenants.
 # Secrets (wrangler secret put --config owner-panel/wrangler.toml):
-#   CF_ACCOUNT_ID, CF_API_TOKEN (D1:Edit + Pages:Edit), ACCESS_AUD, ACCESS_TEAM_DOMAIN (<team>.cloudflareaccess.com), GITHUB_TOKEN
+#   CF_ACCOUNT_ID, CF_API_TOKEN (D1:Edit + Pages:Edit), ACCESS_AUD, ACCESS_TEAM_DOMAIN (<team>.cloudflareaccess.com)
+#   optional GITHUB_TOKEN (Actions: write) — without it, provisioning shows manual deploy steps
 # Local dev: owner-panel/.dev.vars with DEV_OWNER_EMAIL=you@example.com (only honoured on localhost)
 name = "owner-panel"
 main = "src/index.ts"

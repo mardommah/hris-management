@@ -23,6 +23,8 @@ export interface ProvisionResult {
   /** Only returned in the run that created the superadmin. Never stored. */
   adminPassword?: string;
   actionsUrl?: string;
+  /** Set when GITHUB_TOKEN is absent: the owner runs the deploy workflow by hand. */
+  manualDeploy?: { project: string; workflowUrl: string | null };
 }
 
 const randomToken = (bytes: number) =>
@@ -154,23 +156,26 @@ export async function runProvisioning(env: Env, slug: string): Promise<Provision
     }
     await setStep('pages'); completed.push('pages');
 
-    // 6. Deploy code via GitHub Actions (workflow target=custom)
+    // 6. Deploy code via GitHub Actions (workflow target=custom).
+    // Without GITHUB_TOKEN the owner triggers the same workflow by hand.
     current = 'deploy';
+    const workflowUrl = env.GITHUB_REPO ? `https://github.com/${env.GITHUB_REPO}/actions/workflows/deploy.yml` : null;
     if (!env.GITHUB_TOKEN || !env.GITHUB_REPO) {
-      throw new Error('GITHUB_TOKEN / GITHUB_REPO belum di-set. Set secret lalu klik Lanjutkan, atau deploy manual: ./scripts/deploy.sh --project ' + project);
+      result.manualDeploy = { project, workflowUrl };
+    } else {
+      const gh = await fetch(`https://api.github.com/repos/${env.GITHUB_REPO}/actions/workflows/deploy.yml/dispatches`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${env.GITHUB_TOKEN}`,
+          Accept: 'application/vnd.github+json',
+          'User-Agent': 'neohris-owner-panel',
+          'X-GitHub-Api-Version': '2022-11-28',
+        },
+        body: JSON.stringify({ ref: env.GITHUB_REF || 'main', inputs: { target: 'custom', project } }),
+      });
+      if (gh.status !== 204) throw new Error(`Trigger GitHub Actions gagal: HTTP ${gh.status} ${await gh.text()}`);
+      result.actionsUrl = workflowUrl!;
     }
-    const gh = await fetch(`https://api.github.com/repos/${env.GITHUB_REPO}/actions/workflows/deploy.yml/dispatches`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${env.GITHUB_TOKEN}`,
-        Accept: 'application/vnd.github+json',
-        'User-Agent': 'neohris-owner-panel',
-        'X-GitHub-Api-Version': '2022-11-28',
-      },
-      body: JSON.stringify({ ref: env.GITHUB_REF || 'main', inputs: { target: 'custom', project } }),
-    });
-    if (gh.status !== 204) throw new Error(`Trigger GitHub Actions gagal: HTTP ${gh.status} ${await gh.text()}`);
-    result.actionsUrl = `https://github.com/${env.GITHUB_REPO}/actions/workflows/deploy.yml`;
     await setStep('deploy'); completed.push('deploy');
 
     await env.CONTROL_DB.prepare("UPDATE tenants SET provision_status = 'ready', updated_at = ? WHERE slug = ?")
