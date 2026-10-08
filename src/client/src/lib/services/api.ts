@@ -1,4 +1,5 @@
 import type { ApiResponse, PaginatedResponse } from '@/shared/types';
+import { subscriptionStore, SUBSCRIPTION_ERROR_CODES } from '$lib/stores/subscription.store';
 
 interface ApiConfig {
   baseURL: string;
@@ -116,6 +117,8 @@ export class ApiService {
       }
       
       if (!response.ok) {
+        // Blocked by subscription status → refresh it so the layout shows the banner / block page.
+        if (SUBSCRIPTION_ERROR_CODES.includes(responseData?.code)) subscriptionStore.load();
         throw new ApiError(
           response.status,
           responseData,

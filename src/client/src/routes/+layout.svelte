@@ -7,6 +7,8 @@
   import { afterNavigate } from '$app/navigation';
   import { goto } from '$app/navigation';
   import Toast from '$lib/components/ui/Toast.svelte';
+  import SubscriptionBlocked from '$lib/components/ui/SubscriptionBlocked.svelte';
+  import { subscriptionStore } from '$lib/stores/subscription.store';
 
   let { children } = $props();
   let currentPath = $derived($page.url.pathname);
@@ -17,8 +19,24 @@
     $authStore.isAuthenticated && !publicRoutes.includes(currentPath)
   );
 
+  let subscriptionWarning = $derived.by(() => {
+    const sub = $subscriptionStore;
+    if (!sub) return null;
+    if (sub.status === 'read_only') {
+      return { tone: 'danger', text: 'Masa langganan berakhir. Aplikasi dalam mode baca saja — data tidak bisa ditambah atau diubah sampai langganan diperpanjang.' };
+    }
+    if (sub.status === 'active' && sub.daysLeft !== null && sub.daysLeft <= 7 && $authStore.user?.role === 'superadmin') {
+      return { tone: 'warning', text: `Langganan ${sub.plan === 'trial' ? 'trial ' : ''}berakhir dalam ${sub.daysLeft} hari. Hubungi administrator untuk memperpanjang.` };
+    }
+    return null;
+  });
+
   onMount(async () => {
     window.addEventListener('keydown', handleKeydown);
+
+    await subscriptionStore.load();
+    // While suspended every /api call is refused — don't treat that as a logged-out session.
+    if ($subscriptionStore?.status === 'suspended') return;
 
     if (publicRoutes.includes(currentPath)) {
       return;
@@ -83,7 +101,9 @@
 
 <Toast />
 
-{#if showAppShell}
+{#if $subscriptionStore?.status === 'suspended'}
+  <SubscriptionBlocked info={$subscriptionStore} />
+{:else if showAppShell}
   <div class="min-h-screen bg-gray-100">
     <!-- Backdrop for mobile sidebar -->
     {#if $sidebarOpen}
@@ -216,6 +236,12 @@
           </button>
         </div>
       </header>
+
+      {#if subscriptionWarning}
+        <div class="px-6 py-2.5 text-sm {subscriptionWarning.tone === 'danger' ? 'bg-danger-50 text-danger-800 border-b border-danger-200' : 'bg-warning-50 text-warning-800 border-b border-warning-200'}">
+          {subscriptionWarning.text}
+        </div>
+      {/if}
 
       <!-- Page Content -->
       <main class="p-6">
