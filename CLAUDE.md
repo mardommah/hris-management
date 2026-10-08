@@ -383,7 +383,7 @@ Setelah provision, manual steps: set `JWT_SECRET` via `wrangler pages secret put
 - Script `bun run check` di `src/client` udah rusak dari dulu (gak ada `tsconfig.json`) → pakai `bunx svelte-check --tsconfig ./.svelte-kit/tsconfig.json`; baseline 10 error lama
 
 ### Subscription Guard (sisi tenant, implemented)
-- Migrasi `0006_subscription_login_events.sql` (tulis manual, `meta/` di-gitignore): tabel `login_events`, `system_settings`, kolom `users.last_login_at`. Applied ke `neohris-db` (2026-10-08), **belum** ke `skage-hris`
+- Migrasi `0006_subscription_login_events.sql` (tulis manual, `meta/` di-gitignore): tabel `login_events`, `system_settings`, kolom `users.last_login_at`. Applied ke `neohris-db` dan `skage-hris` (2026-10-08, dua-duanya ter-deploy code baru)
 - Logika status: `src/server/modules/subscription/subscription.status.ts` → `computeState()` (pure, ada unit test di `tests/unit/subscription-status.test.ts`) + `getSubscriptionState()` (cache per isolate 30 detik, **fail-open**: D1 error / tabel belum ada → `active`)
 - `period_end` kosong = `plan: 'unmanaged'` = selalu active. Migrasi sengaja gak seed `period_end` → tenant lama gak keblokir sampai owner set tanggal
 - Middleware `src/server/middleware/subscription-guard.ts`, dipasang `app.use('/api/*')` setelah rateLimit. Selalu lolos: `/api`, `/api/health`, `/api/subscription`, `/api/auth/logout`, OPTIONS. `read_only` → selain GET/HEAD + `/api/auth/*` balas 402 `SUBSCRIPTION_READ_ONLY`. `suspended` → 402 `SUBSCRIPTION_EXPIRED` atau 503 `TENANT_SUSPENDED` (kalau `manual_override`)
@@ -392,9 +392,13 @@ Setelah provision, manual steps: set `JWT_SECRET` via `wrangler pages secret put
 - Set status manual (sebelum owner panel ada), butuh approval karena `--remote`:
   `wrangler d1 execute <db> --remote --command "INSERT INTO system_settings(key,value,updated_at) VALUES('period_end','<unix>',unixepoch()) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at"`
 
+### Rancangan Alternatif: Single Deployment (future development, belum dikerjakan)
+- `SINGLE_DEPLOYMENT_SAAS_DESIGN.md` — 1 Worker (static assets + API) + 1 D1 bersama untuk semua tenant, tenant dari subdomain `<slug>.<domain>`, `tenant_id` di semua tabel, subscription pindah ke tabel `tenants` (`computeState()` dipakai ulang), provisioning = 1 INSERT
+- Belum diputuskan: domain utama, rencana migrasi data `neohris-db`/`skage-hris`
+
 ### Belum Diimplementasi
 - [ ] Owner console: var `OWNER_EMAILS`, GitHub repo secrets `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ACCOUNT_ID` (opsional `GITHUB_TOKEN`)
-- [ ] `skage-hris`: deploy code baru + migrasi `0006` (tunggu izin user), lalu daftarkan ke console
+- [ ] Daftarkan `skage-hris` di console (migrasi + deploy udah, 2026-10-08)
 - [ ] Payment gateway / invoice otomatis
 - [ ] Tenant-aware auth flow (login → detect company) — saat ini tiap company punya domain/pages project terpisah, jadi auth udah terisolasi per-deployment
 - [ ] Admin dashboard untuk manage semua companies

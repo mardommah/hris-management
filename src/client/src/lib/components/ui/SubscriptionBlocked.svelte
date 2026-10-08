@@ -18,14 +18,14 @@
     const values: Record<string, string> = manual
       ? {
           ERROR_CODE: '503',
-          TITLE: 'Layanan dinonaktifkan',
+          TITLE: 'Server timeout',
           HOST_STATUS: 'Dinonaktifkan',
           WHAT_HAPPENED: `<p>Akses ke aplikasi ini sedang dinonaktifkan oleh penyedia layanan.</p><p>Keterangan: ${esc(info.reason!)}</p>`,
           WHAT_CAN_I_DO: '<p>Hubungi administrator perusahaan Anda atau penyedia layanan. Data Anda tetap aman dan tidak dihapus.</p><p>Muat ulang halaman ini setelah layanan diaktifkan kembali.</p>',
         }
       : {
           ERROR_CODE: '402',
-          TITLE: 'Langganan berakhir',
+          TITLE: 'Server host timeout',
           HOST_STATUS: 'Langganan berakhir',
           WHAT_HAPPENED: `<p>Masa langganan aplikasi ini telah berakhir${info.periodEnd ? ` pada ${esc(fmtDate(info.periodEnd))}` : ''} dan masa tenggang sudah lewat.</p>`,
           WHAT_CAN_I_DO: '<p>Hubungi administrator untuk memperpanjang langganan. Data Anda tetap aman dan tidak dihapus.</p><p>Muat ulang halaman ini setelah langganan diperpanjang.</p>',
