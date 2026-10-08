@@ -7,6 +7,7 @@ import { users } from '../../db/schema/users.schema';
 import { branches } from '../../db/schema/branches.schema';
 import { createDatabase, type Database } from '../../db';
 import { HTTP_STATUS } from '../../../shared/constants';
+import { recordLoginEvent } from './login-events';
 
 type Bindings = {
   DB: D1Database;
@@ -54,6 +55,7 @@ authRoutes.post('/login', async (c) => {
       .limit(1);
 
     if (!user) {
+      recordLoginEvent(c, { email, success: false, failureReason: 'invalid_credentials' });
       return c.json({
         success: false,
         error: 'Email atau password salah',
@@ -62,6 +64,7 @@ authRoutes.post('/login', async (c) => {
     }
 
     if (!user.isActive) {
+      recordLoginEvent(c, { email, userId: user.id, success: false, failureReason: 'inactive' });
       return c.json({
         success: false,
         error: 'Akun tidak aktif',
@@ -71,6 +74,7 @@ authRoutes.post('/login', async (c) => {
 
     const isValid = await verifyPassword(password, user.passwordHash);
     if (!isValid) {
+      recordLoginEvent(c, { email, userId: user.id, success: false, failureReason: 'invalid_credentials' });
       return c.json({
         success: false,
         error: 'Email atau password salah',
@@ -91,6 +95,8 @@ authRoutes.post('/login', async (c) => {
       c.env.JWT_SECRET,
       'HS256' // Specify algorithm
     );
+
+    recordLoginEvent(c, { email, userId: user.id, success: true });
 
     const isProduction = c.env.ENVIRONMENT === 'production';
     setCookie(c, 'auth_token', token, {

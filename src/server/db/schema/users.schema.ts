@@ -16,6 +16,7 @@ export const users = sqliteTable('users', {
   role: text('role', { enum: roleEnum }).notNull(),
   branchId: text('branch_id').references(() => branches.id),
   isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+  lastLoginAt: integer('last_login_at', { mode: 'timestamp' }),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
   updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
 }, (table) => ({

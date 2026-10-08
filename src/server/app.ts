@@ -9,6 +9,8 @@ import { leaveRoutes } from './modules/leave/leave.controller';
 import { adminRoutes } from './modules/admins/admins.controller';
 import { errorHandler } from './middleware/error-handler';
 import { rateLimit } from './middleware/rate-limit';
+import { subscriptionGuard } from './middleware/subscription-guard';
+import { subscriptionRoutes, healthRoutes } from './modules/subscription/subscription.controller';
 
 type Bindings = {
   DB: D1Database;
@@ -21,6 +23,7 @@ const app = new Hono<{ Bindings: Bindings }>();
 app.use('*', corsMiddleware);
 app.use('*', errorHandler);
 app.use('/api/*', rateLimit);
+app.use('/api/*', subscriptionGuard);
 
 app.get('/api', (c) => {
   return c.json({
@@ -32,6 +35,8 @@ app.get('/api', (c) => {
 });
 
 app.route('/api/auth', authRoutes);
+app.route('/api/health', healthRoutes);
+app.route('/api/subscription', subscriptionRoutes);
 
 const protectedRoutes = new Hono<{ Bindings: Bindings }>();
 
