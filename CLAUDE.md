@@ -101,6 +101,11 @@
 - Combobox manual lama di `leaves/+page.svelte` (`employeeSearch`/`showEmployeeDropdown`/`filteredEmployees`) udah dibuang, diganti komponen ini
 - Catatan: dropdown karyawan di halaman Cuti masih ambil `employeeStore.load({ limit: 100 })` — kalau karyawan lebih dari 100, perlu server-side search
 
+### Dropdown Cabang Cuma Muncul 10 Bug Fix
+- `branchStore.load({ limit: 100 })` gak jalan: `getFilters()` di-spread terakhir dan bawa `limit: s.limit` (10) → override 100. Filter `search` dari halaman Cabang juga ikut kebawa
+- Fix: dropdown cabang (form + filter di `employees/+page.svelte` & `admins/+page.svelte`) pakai `branchService.getAllUnpaginated()` (loop semua halaman, limit 100) ke state lokal `branches`
+- `branchStore` sekarang khusus state paginated halaman Cabang — JANGAN dipakai untuk opsi dropdown
+
 ### CSV Import Template + Petunjuk Pengisian
 - `CsvImportModal.svelte` punya prop `columnHelp: { column, description, example }[]`
 - Efeknya dua: tabel "Petunjuk pengisian" di modal, dan file template hasil download berisi blok komentar `#` (petunjuk per kolom) + header + 1 baris contoh yang dikomentari

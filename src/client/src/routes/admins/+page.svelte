@@ -1,6 +1,6 @@
 <script lang="ts">
   import { adminStore } from '$lib/stores/admin.store';
-  import { branchStore } from '$lib/stores/branch.store';
+  import { branchService, type Branch } from '$lib/services/branch.service';
   import { authStore } from '$lib/stores/auth.store';
   import { toast } from '$lib/stores/toast.store';
   import Card from '$lib/components/ui/Card.svelte';
@@ -28,9 +28,10 @@
     return `${day}/${month}/${year}`;
   }
   let activeFilters = $state<Record<string, any>>({});
+  let branches = $state<Branch[]>([]);
 
   let filterConfig = $derived([
-    { key: 'branchId', label: 'Cabang', type: 'select' as const, options: $branchStore.items.map(b => ({ value: b.id, label: b.name })) },
+    { key: 'branchId', label: 'Cabang', type: 'select' as const, options: branches.map(b => ({ value: b.id, label: b.name })) },
     { key: 'isActive', label: 'Status', type: 'select' as const, options: [
       { value: 'true', label: 'Aktif' },
       { value: 'false', label: 'Tidak Aktif' },
@@ -58,7 +59,9 @@
     } else if ($authStore.user?.role === 'superadmin' && !loaded) {
       loaded = true;
       adminStore.load();
-      branchStore.load({ limit: 100 });
+      branchService.getAllUnpaginated()
+        .then(list => { branches = list; })
+        .catch((e: any) => toast.error(e?.message || 'Gagal memuat data cabang'));
     }
   });
 
@@ -307,7 +310,7 @@
         bind:value={form.branchId}
       >
         <option value="">Tanpa Cabang</option>
-        {#each $branchStore.items as branch}
+        {#each branches as branch}
           <option value={branch.id}>{branch.name}</option>
         {/each}
       </select>

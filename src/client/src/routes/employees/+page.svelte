@@ -1,6 +1,6 @@
 <script lang="ts">
   import { employeeStore } from '$lib/stores/employee.store';
-  import { branchStore } from '$lib/stores/branch.store';
+  import { branchService, type Branch } from '$lib/services/branch.service';
   import { toast } from '$lib/stores/toast.store';
   import { isSuperAdmin, isAdmin, userBranchId } from '$lib/stores/auth.store';
   import Card from '$lib/components/ui/Card.svelte';
@@ -36,8 +36,9 @@
     { value: 'parttime', label: 'Part Time' },
   ];
 
+  let branches = $state<Branch[]>([]);
   let branchOptions = $derived(
-    $branchStore.items.map(b => ({ value: b.id, label: b.name, description: b.code }))
+    branches.map(b => ({ value: b.id, label: b.name, description: b.code }))
   );
 
   let filterConfig = $derived([
@@ -46,7 +47,7 @@
       { value: 'false', label: 'Nonaktif' },
     ]},
     ...($isAdmin ? [] : [
-      { key: 'branchId', label: 'Cabang', type: 'select' as const, options: $branchStore.items.map(b => ({ value: b.id, label: b.name })) },
+      { key: 'branchId', label: 'Cabang', type: 'select' as const, options: branches.map(b => ({ value: b.id, label: b.name })) },
     ]),
   ]);
 
@@ -67,7 +68,9 @@
   onMount(() => {
     employeeStore.load();
     if (!$isAdmin) {
-      branchStore.load({ limit: 100 });
+      branchService.getAllUnpaginated()
+        .then(list => { branches = list; })
+        .catch((e: any) => toast.error(e?.message || 'Gagal memuat data cabang'));
     }
   });
 

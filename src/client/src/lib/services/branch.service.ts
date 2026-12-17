@@ -40,6 +40,17 @@ export const branchService = {
     return api.getPaginated<Branch>('/branches', filters);
   },
 
+  /** Semua cabang (semua halaman), untuk opsi dropdown. Jangan pakai branchStore — itu state paginated halaman Cabang. */
+  async getAllUnpaginated(): Promise<Branch[]> {
+    const limit = 100;
+    const all: Branch[] = [];
+    for (let page = 1; ; page++) {
+      const res = await api.getPaginated<Branch>('/branches', { page, limit });
+      all.push(...(res.data || []));
+      if (page >= (res.pagination?.totalPages || 0)) return all;
+    }
+  },
+
   async getById(id: string): Promise<ApiResponse<Branch>> {
     return api.get(`/branches/${id}`);
   },
